@@ -131,6 +131,27 @@ export function transito(metros, minutos, trajeto) {
 
 /** Ônibus que parou de mandar o GPS é o famoso "ônibus fantasma". */
 export function sinal(visto, agora = Date.now()) {
-  const min = Math.max(0, Math.round((agora - Date.parse(visto)) / 60000));
-  return { min, estado: min >= 10 ? 'perdido' : min >= 3 ? 'antigo' : 'bom' };
+  const seg = Math.max(0, Math.round((agora - Date.parse(visto)) / 1000)) || 0;
+  const min = Math.floor(seg / 60);
+  return { seg, min, estado: min >= 10 ? 'perdido' : min >= 3 ? 'antigo' : 'bom' };
+}
+
+/** Dois ônibus colados: o de trás costuma vir com menos gente. */
+export function comboio(onibus) {
+  const [a, b] = onibus.filter(o => o.sinal.estado !== 'perdido');
+  return a && b && b.min - a.min <= 2 ? b : null;
+}
+
+/** 'corre' se só dá tempo indo rápido, 'saia' se dá tempo saindo já. */
+export function pressa(min, metros) {
+  if (metros == null || metros < 60 || metros > 900) return null;
+  const andando = (metros * 1.3) / 75, rapido = (metros * 1.3) / 140;
+  if (min + 0.5 < rapido) return null;
+  if (min < andando) return 'corre';
+  return min - andando <= 2 ? 'saia' : null;
+}
+
+/** Pontos que faltam até a descida, contando ela. */
+export function faltamPontos(metrosDosPontos, andou, descida) {
+  return metrosDosPontos.filter(m => m > andou + 40 && m <= descida + 1).length;
 }

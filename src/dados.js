@@ -20,7 +20,7 @@ export const base = Promise.all([baixar('linhas.json'), baixar('paradas.json')])
 export const useBase = () => use(base);
 
 export function parada({ p }, i) {
-  return { i, codigo: p.codigo[i], nome: p.nome[i], referencia: p.referencia[i], lugar: [p.lat[i] / 1e5, p.lon[i] / 1e5] };
+  return i === undefined ? null : { i, codigo: p.codigo[i], nome: p.nome[i], referencia: p.referencia[i], lugar: [p.lat[i] / 1e5, p.lon[i] / 1e5] };
 }
 
 /** Linhas que passam no ponto: [{ linha, sentido, metros }] */
@@ -60,6 +60,16 @@ export function buscar(b, frase, limite = 25) {
   const comeca = l => (limpar(l.numero).startsWith(palavras[0]) ? 0 : 1);
   linhas.sort((x, y) => comeca(x) - comeca(y));
   return { linhas: linhas.slice(0, limite), paradas: paradas.slice(0, limite), total: linhas.length + paradas.length };
+}
+
+export const ruas = () => baixar('ruas.json');
+let trens;
+export const estacoes = () => (trens ??= baixar('estacoes.json').catch(e => { trens = null; throw e; }));
+
+/** Deixa os trajetos dos pontos salvos no aparelho, para abrir sem internet. */
+export async function guardarTrajetos(b, codigos) {
+  const n = new Set(codigos.flatMap(c => (b.porCodigo.has(c) ? passamEm(b, b.porCodigo.get(c)).map(x => x.linha.i % b.pacotes) : [])));
+  for (const k of n) await fetch(`./dados/trajetos/${k}.json`).catch(() => {});
 }
 
 const pacotes = new Map(), trajetos = new Map();

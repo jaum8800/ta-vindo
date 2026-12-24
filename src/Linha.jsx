@@ -31,7 +31,7 @@ function Desenho({ linha, t, carros, foco, b }) {
     camada.current ??= L.layerGroup().addTo(mapa.current);
     camada.current.clearLayers();
     for (const o of carros) {
-      L.marker([o.lat, o.lon], { icon: marcaOnibus(linha.cor, '', o.sinal.estado !== 'bom'), title: `Ônibus ${o.id}`, zIndexOffset: 500 })
+      L.marker([o.lat, o.lon], { icon: marcaOnibus(linha.cor, o.sinal.estado !== 'bom'), title: `Ônibus ${o.id}`, zIndexOffset: 500 })
         .bindTooltip(`Ônibus ${o.id}${o.sinal.min ? `, visto há ${o.sinal.min} min` : ''}`).addTo(camada.current);
     }
   }, [pronto, carros, linha]);
