@@ -1,0 +1,89 @@
+// Servidor pequeno que guarda a chave da SPTrans e entrega só o que o aplicativo usa.
+// Roda no Cloudflare Workers. A chave fica no segredo SPTRANS_TOKEN, nunca no código.
+
+const PADRAO = 'https://api.olhovivo.sptrans.com.br/v2.1';
+const SITES = 'https://jaum8800.github.io'; // quem pode usar este servidor
+const VALE = 12_000;        // a SPTrans atualiza aos poucos: 12 segundos de memória bastam
+const VALE_LINHA = 86_400_000;
+
+let sessao = null;
+const memoria = new Map();
+
+async function lembrar(chave, tempo, buscar) {
+  const velho = memoria.get(chave);
+  if (velho && velho.ate > Date.now()) return velho.valor;
+  const valor = buscar();
+  if (memoria.size > 2000) memoria.clear();
+  memoria.set(chave, { ate: Date.now() + tempo, valor });
+  valor.catch(() => memoria.delete(chave));
+  return valor;
+}
+
+async function entrar(env) {
+  const r = await fetch(`${env.SPTRANS_URL || PADRAO}/Login/Autenticar?token=${encodeURIComponent(env.SPTRANS_TOKEN)}`, {
+    method: 'POST', headers: { 'content-length': '0' }
+  });
+  if (!r.ok || (await r.text()).trim() !== 'true') throw new Error('A SPTrans recusou a chave');
+  return (r.headers.get('set-cookie') || '').split(';')[0];
+}
+
+async function sptrans(env, caminho) {
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    sessao ??= entrar(env);
+    let cookie;
+    try { cookie = await sessao; } catch (erro) { sessao = null; throw erro; }
+    const r = await fetch((env.SPTRANS_URL || PADRAO) + caminho, { headers: { cookie }, signal: AbortSignal.timeout(9000) });
+    if (r.ok) return r.json();
+    if (r.status !== 401) throw new Error(`A SPTrans respondeu ${r.status}`);
+    sessao = null; // a sessão venceu: entra de novo uma vez
+  }
+  throw new Error('A SPTrans não aceitou a sessão');
+}
+
+const carro = v => ({ id: String(v.p), acessivel: !!v.a, visto: v.ta, lat: v.py, lon: v.px, ...(v.t && { chega: v.t }) });
+
+async function ponto(env, codigo) {
+  const { hr, p } = await sptrans(env, `/Previsao/Parada?codigoParada=${codigo}`);
+  return {
+    hora: hr,
+    linhas: (p?.l || []).map(l => ({
+      letreiro: l.c, sentido: l.sl - 1, destino: l.lt0, onibus: l.vs.map(carro)
+    }))
+  };
+}
+
+async function linha(env, letreiro, sentido) {
+  const [numero, tipo] = letreiro.split('-');
+  const achadas = await lembrar(`codigo ${letreiro}`, VALE_LINHA, async () =>
+    (await sptrans(env, `/Linha/Buscar?termosBusca=${numero}`)).filter(l => l.lt === numero && String(l.tl) === tipo));
+  const certa = achadas.find(l => l.sl === sentido + 1);
+  if (!certa) return { hora: null, onibus: [] };
+  const { hr, vs } = await sptrans(env, `/Posicao/Linha?codigoLinha=${certa.cl}`);
+  return { hora: hr, onibus: (vs || []).map(carro) };
+}
+
+export default {
+  async fetch(pedido, env) {
+    const origem = pedido.headers.get('origin');
+    const aceitas = (env.ORIGENS || SITES).split(',').map(o => o.trim()).filter(Boolean);
+    const cabecalhos = { 'content-type': 'application/json; charset=utf-8', vary: 'Origin' };
+    if (origem && (aceitas.includes(origem) || aceitas.includes('*'))) cabecalhos['access-control-allow-origin'] = origem;
+    const responder = (corpo, status = 200, extra) =>
+      new Response(JSON.stringify(corpo), { status, headers: { ...cabecalhos, ...extra } });
+
+    if (pedido.method !== 'GET') return responder({ erro: 'Só leitura' }, 405);
+    const { pathname } = new URL(pedido.url);
+    if (pathname === '/') return responder({ ok: true, chave: !!env.SPTRANS_TOKEN });
+    if (!env.SPTRANS_TOKEN) return responder({ erro: 'Falta configurar a chave da SPTrans' }, 503);
+
+    const p = pathname.match(/^\/ponto\/(\d{1,12})$/);
+    const l = pathname.match(/^\/linha\/([0-9A-Z]{4}-\d{1,2})\/([01])$/);
+    if (!p && !l) return responder({ erro: 'Endereço não encontrado' }, 404);
+    try {
+      const dados = await lembrar(pathname, VALE, () => p ? ponto(env, p[1]) : linha(env, l[1], Number(l[2])));
+      return responder(dados, 200, { 'cache-control': 'public, max-age=8' });
+    } catch (erro) {
+      return responder({ erro: erro.message.startsWith('A SPTrans') ? erro.message : 'A SPTrans não respondeu' }, 502);
+    }
+  }
+};

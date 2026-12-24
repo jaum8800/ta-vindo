@@ -1,0 +1,6 @@
+name = "ta-vindo"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+[vars]
+ORIGENS = "https://jaum8800.github.io,http://localhost:5173"
