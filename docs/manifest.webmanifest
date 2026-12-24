@@ -1,0 +1,22 @@
+{
+  "name": "Tá Vindo: ônibus de São Paulo",
+  "short_name": "Tá Vindo",
+  "description": "Quando o ônibus chega, se está no trânsito e por onde passa.",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e1216",
+  "theme_color": "#0e1216",
+  "categories": ["navigation", "travel"],
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icones/icone-cheio-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Buscar linha ou ponto", "url": "./#/buscar" },
+    { "name": "Mapa", "url": "./#/mapa" }
+  ]
+}
