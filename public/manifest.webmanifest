@@ -16,7 +16,9 @@
     { "src": "icones/icone-cheio-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Buscar linha ou ponto", "url": "./#/buscar" },
-    { "name": "Mapa", "url": "./#/mapa" }
+    { "name": "Ir para o trabalho ou faculdade", "short_name": "Trabalho", "url": "./#/ir/trabalho" },
+    { "name": "Voltar para casa", "short_name": "Casa", "url": "./#/ir/casa" },
+    { "name": "Meus pontos", "url": "./#/pontos" },
+    { "name": "Tela discreta", "url": "./#/discreto" }
   ]
 }
