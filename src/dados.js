@@ -1,0 +1,80 @@
+import { use } from 'react';
+import { lerDesenho, distancia } from './tempo.js';
+
+const baixar = async caminho => {
+  const r = await fetch(`./dados/${caminho}`);
+  if (!r.ok) throw new Error('Não consegui baixar os dados das linhas');
+  return r.json();
+};
+
+const limpar = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+export const base = Promise.all([baixar('linhas.json'), baixar('paradas.json')]).then(([l, p]) => {
+  const linhas = l.linhas.map(([numero, nome, cor, sentidos], i) => ({ i, numero, nome, cor: `#${cor}`, sentidos }));
+  return {
+    versao: l.versao, pacotes: l.pacotes, linhas, p,
+    porNumero: new Map(linhas.map(x => [x.numero, x])),
+    porCodigo: new Map(p.codigo.map((c, i) => [c, i]))
+  };
+});
+export const useBase = () => use(base);
+
+export function parada({ p }, i) {
+  return { i, codigo: p.codigo[i], nome: p.nome[i], referencia: p.referencia[i], lugar: [p.lat[i] / 1e5, p.lon[i] / 1e5] };
+}
+
+/** Linhas que passam no ponto: [{ linha, sentido, metros }] */
+export function passamEm({ p, linhas }, i) {
+  const saida = [];
+  for (let k = 0; k < p.passam[i].length; k += 2) {
+    const n = p.passam[i][k];
+    saida.push({ linha: linhas[n >> 1], sentido: n & 1, metros: p.passam[i][k + 1] });
+  }
+  return saida;
+}
+
+export function perto({ p }, [lat, lon], quantos, raio = 1500) {
+  const la = lat * 1e5, lo = lon * 1e5, folga = raio / 0.9;
+  const achados = [];
+  for (let i = 0; i < p.lat.length; i++) {
+    if (Math.abs(p.lat[i] - la) < folga && Math.abs(p.lon[i] - lo) < folga && p.passam[i].length) {
+      const metros = distancia([lat, lon], [p.lat[i] / 1e5, p.lon[i] / 1e5]);
+      if (metros <= raio) achados.push([metros, i]);
+    }
+  }
+  return achados.sort((a, b) => a[0] - b[0]).slice(0, quantos).map(([metros, i]) => ({ metros, i }));
+}
+
+let textos;
+export function buscar(b, frase, limite = 25) {
+  textos ??= {
+    linhas: b.linhas.map(l => limpar(`${l.numero} ${l.nome} ${l.sentidos.map(s => s?.[0] ?? '').join(' ')}`)),
+    paradas: b.p.nome.map((n, i) => limpar(`${n} ${b.p.referencia[i]} ${b.p.codigo[i]}`))
+  };
+  const palavras = limpar(frase).split(/[\s,]+/).filter(Boolean);
+  if (!palavras.length || palavras.join('').length < 2) return null;
+  const casa = t => palavras.every(q => t.includes(q));
+  const linhas = [], paradas = [];
+  textos.linhas.forEach((t, i) => casa(t) && linhas.push(b.linhas[i]));
+  textos.paradas.forEach((t, i) => casa(t) && b.p.passam[i].length && paradas.push(i));
+  const comeca = l => (limpar(l.numero).startsWith(palavras[0]) ? 0 : 1);
+  linhas.sort((x, y) => comeca(x) - comeca(y));
+  return { linhas: linhas.slice(0, limite), paradas: paradas.slice(0, limite), total: linhas.length + paradas.length };
+}
+
+const pacotes = new Map(), trajetos = new Map();
+/** Desenho da rua e pontos da linha, nos dois sentidos. */
+export function trajeto(b, linha) {
+  if (!trajetos.has(linha.numero)) {
+    const n = linha.i % b.pacotes;
+    if (!pacotes.has(n)) {
+      const pedido = baixar(`trajetos/${n}.json`);
+      pedido.catch(() => pacotes.delete(n));
+      pacotes.set(n, pedido);
+    }
+    const pedido = pacotes.get(n).then(pac => pac[linha.numero].map(s => s && { desenho: lerDesenho(s[0]), pontos: s[1], metros: s[2] }));
+    pedido.catch(() => trajetos.delete(linha.numero));
+    trajetos.set(linha.numero, pedido);
+  }
+  return trajetos.get(linha.numero);
+}
