@@ -138,14 +138,69 @@ for viagem, v in viagens.items():
     desenho = simplificar(np.array([x[1:] for x in sorted(desenhos[v["shape_id"]])]) * escala)
     onde, total = distancias(desenho, lugar[pontos] * escala)
     duracao = lista[-1][2] - lista[0][2]
-    # [destino, dias em que roda, minutos de viagem, metros, intervalo em segundos por hora do dia]
-    linhas[n][3][sentido] = [v["trip_headsign"], v["service_id"], round(duracao / 60), round(total), intervalos[viagem]]
+    # [destino, dias em que roda, minutos de viagem, metros, intervalo em segundos por hora do dia, ponto final]
+    linhas[n][3][sentido] = [v["trip_headsign"], v["service_id"], round(duracao / 60), round(total), intervalos[viagem], pontos[-1]]
     for ordem, (p, m) in enumerate(zip(pontos, onde)):
         if ordem < len(pontos) - 1:  # no ponto final ninguém embarca
             passam[p] += [n * 2 + sentido, round(m)]
     pacotes[n % PACOTES].setdefault(rotas[n]["route_short_name"], [None, None])[sentido] = [
         compactar(desenho / escala), pontos, [round(m) for m in onde]]
 
+def mapa_leve():
+    """Junta os trajetos em um mapa só com as ruas por onde passa ônibus."""
+    vizinhos, uso = defaultdict(set), defaultdict(int)
+    for forma in precisa:
+        trecho = [(round(a * 1e5), round(o * 1e5)) for _, a, o in sorted(desenhos[forma])]
+        for a, b in zip(trecho, trecho[1:]):
+            if a != b:
+                vizinhos[a].add(b)
+                vizinhos[b].add(a)
+                uso[min(a, b), max(a, b)] += 1
+    forte = lambda a, b: uso[min(a, b), max(a, b)] >= 10
+    feitas, ruas = set(), ([], [])
+    # Começa pelos cruzamentos; o que sobrar é volta fechada
+    for inicio in sorted(vizinhos, key=lambda n: len(vizinhos[n]) == 2):
+        for proximo in sorted(vizinhos[inicio]):
+            antes, agora, tipo = inicio, proximo, forte(inicio, proximo)
+            if (min(antes, agora), max(antes, agora)) in feitas:
+                continue
+            rua = [antes]
+            while True:
+                feitas.add((min(antes, agora), max(antes, agora)))
+                rua.append(agora)
+                seguir = [n for n in vizinhos[agora] if n != antes]
+                if len(seguir) != 1 or forte(agora, seguir[0]) != tipo or (min(agora, seguir[0]), max(agora, seguir[0])) in feitas:
+                    break
+                antes, agora = agora, seguir[0]
+            ruas[tipo].append(compactar(simplificar(np.array(rua) / 1e5 * escala) / escala))
+    # Nome da rua, tirado do nome dos pontos: um a cada 900 metros
+    nomes, postos = [], defaultdict(list)
+    for i, p in enumerate(paradas):
+        nome = re.match(r"((?:Av|R|Estr|Rod|Al|Pça|Lgo|Vd|Viad|Vda|Rua)\.? [^,/]{3,34})", p["stop_name"].strip())
+        if nome and all(np.hypot(*((lugar[i] - lugar[j]) * escala)) > 900 for j in postos[nome[1]]):
+            postos[nome[1]].append(i)
+            nomes.append([nome[1].strip(), round(lugar[i, 0] * 1e5), round(lugar[i, 1] * 1e5), min(9, len(passam[i]) // 4)])
+    return {"fracas": ruas[0], "fortes": ruas[1], "nomes": nomes}
+
+
+def estacoes():
+    trilhos = {r["route_id"]: r["route_short_name"].replace("METRÔ", "Metrô ").replace("  ", " ") for r in ler("routes") if r["route_type"] != "3"}
+    de = {v["trip_id"]: trilhos[v["route_id"]] for v in ler("trips") if v["route_id"] in trilhos}
+    linhas_da = defaultdict(set)
+    for h in ler("stop_times"):
+        if h["trip_id"] in de:
+            linhas_da[h["stop_id"]].add(de[h["trip_id"]])
+    juntas = {}
+    for p in ler("stops"):
+        if p["stop_id"] in linhas_da:
+            chave = p["stop_name"].strip()
+            e = juntas.setdefault(chave, [chave, round(float(p["stop_lat"]) * 1e5), round(float(p["stop_lon"]) * 1e5), set()])
+            e[3] |= linhas_da[p["stop_id"]]
+    return [[*e[:3], sorted(e[3])] for e in juntas.values()]
+
+
+gravar(SAIDA / "ruas.json", mapa_leve())
+gravar(SAIDA / "estacoes.json", estacoes())
 endereco = next(ler("agency"))["agency_url"]
 versao = re.search(r"versao=(\d\d)(\d\d)(\d\d)", endereco)
 gravar(SAIDA / "linhas.json", {"versao": "{}/{}/20{}".format(*versao.groups()) if versao else "", "pacotes": PACOTES, "linhas": linhas})
