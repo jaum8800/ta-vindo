@@ -39,7 +39,7 @@ export function lerEndereco({ features = [] }, rua) {
   const bairro = p.district || p.locality;
   return {
     nome: mesma && p.housenumber && p.street ? `${nome}, perto do ${p.housenumber}` : nome,
-    detalhe: [bairro !== nome && bairro, p.city !== nome && p.city, mesma && p.postcode && `CEP ${p.postcode}`].filter(Boolean).join(', ')
+    detalhe: [bairro !== nome && bairro, p.city !== nome && p.city].filter(Boolean).join(', ')
   };
 }
 export async function enderecoDe([lat, lon], rua, sinal) {
