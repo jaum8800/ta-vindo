@@ -1,5 +1,24 @@
 # Histórico de versões
 
+## 1.5.0 (28/12/2026)
+
+### Novo
+- Pesquisa instantânea de 4 mil lugares de São Paulo: faculdades, escolas, saúde, transporte e lazer, mesmo sem internet
+- Entende sigla, apelido e erro de digitação, como "unic sul", "facul", "etek jaragua" e "ibira"
+- Situação das linhas de trem e metrô, publicada pela CPTM: avisa na rota se a linha está lenta, parcial ou parada, e oferece ir só de ônibus
+- Rotas a qualquer hora: de madrugada, mostra também o caminho de quando o trem, o metrô e os ônibus voltarem
+- Tempo de transporte, a pé, bicicleta, moto e carro, todos ao mesmo tempo
+- Modo bicicleta, que prefere ciclovia e rua calma. O aplicativo lembra o último modo usado
+- Linhas e estações de trem e metrô no mapa, com as cores oficiais e as próximas partidas de cada estação
+- Mais opções de rota para comparar, marcando a mais rápida, a que tem menos troca e a que anda menos
+- Horário em que cada linha circula e escolha da hora de sair
+- Microfone já na tela inicial
+
+### Mudou
+- Ao escolher um lugar na pesquisa, o mapa aproxima e mostra a região antes de calcular o caminho
+- A pesquisa mostra as linhas de trem e metrô nos dois sentidos
+- A rota cautelosa vem desligada. À noite, o aplicativo avisa para tomar cuidado
+
 ## 1.4.0 (28/12/2026)
 
 ### Novo

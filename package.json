@@ -1,7 +1,7 @@
 {
   "name": "ta-vindo",
-  "version": "1.4.0",
-  "edicao": 3,
+  "version": "1.5.0",
+  "edicao": 1,
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "test": "node --test testes/*.test.js"
   },
   "dependencies": {
+    "fuse.js": "7.5.0",
     "maplibre-gl": "^6.23.1",
     "motion": "^15.0.3",
     "react": "^19.3.1",
