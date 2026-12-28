@@ -15,7 +15,8 @@ Aplicativo web para quem pega ônibus na cidade de São Paulo. Mostra quando o �
 - **Chegada:** minutos, distância, trânsito, idade do sinal do GPS e aviso de dois ônibus colados
 - **Meus pontos:** apelido, ordem e linhas favoritas, com os trajetos guardados para usar sem internet
 - **Bilhete Único:** contagem das 3 horas e dos 4 ônibus
-- **Aparência:** seis cores pastel, tema claro, escuro ou preto, sol forte, relevo e modo só texto
+- **Aparência:** seis cores pastel, tema claro, escuro ou preto, sol forte e modo só texto
+- **Tipos de mapa:** Padrão, Satélite e Relevo
 
 O histórico está em [CHANGELOG.md](CHANGELOG.md).
 
@@ -66,7 +67,7 @@ Depois, aumente a versão em `package.json`, para os celulares baixarem os dados
 
 ## Fontes
 
-Linhas, pontos e previsões: [SPTrans](https://www.sptrans.com.br/desenvolvedores/). Mapa: [OpenStreetMap](https://www.openstreetmap.org/copyright), servido pelo [OpenFreeMap](https://openfreemap.org). Relevo: Mapzen Terrain Tiles. Endereços: [Photon](https://photon.komoot.io) e [ViaCEP](https://viacep.com.br). Caminhos: [Valhalla](https://valhalla1.openstreetmap.de), em servidor público com uso limitado. Fonte Archivo, licença OFL. Aplicativo independente, sem ligação com a SPTrans.
+Linhas, pontos e previsões: [SPTrans](https://www.sptrans.com.br/desenvolvedores/). Mapa: [OpenStreetMap](https://www.openstreetmap.org/copyright), servido pelo [OpenFreeMap](https://openfreemap.org). Relevo: Mapzen Terrain Tiles. Fotos aéreas de 2020: Prefeitura de São Paulo, [GeoSampa](https://geosampa.prefeitura.sp.gov.br). Satélite em volta: [EOxCloudless](https://cloudless.eox.at) 2016, da EOX (contém dados modificados do Copernicus Sentinel 2016 e 2017), CC BY 4.0. Endereços: [Photon](https://photon.komoot.io) e [ViaCEP](https://viacep.com.br). Caminhos: [Valhalla](https://valhalla1.openstreetmap.de), em servidor público com uso limitado. Fonte Archivo, licença OFL. Aplicativo independente, sem ligação com a SPTrans.
 
 ## Autor
 

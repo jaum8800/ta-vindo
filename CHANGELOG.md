@@ -1,5 +1,17 @@
 # Histórico de versões
 
+## 1.3.0 (27/12/2026)
+
+### Novo
+- Três tipos de mapa: Padrão, Satélite e Relevo
+- O Satélite mostra as fotos aéreas da Prefeitura de São Paulo, com as ruas e os nomes por cima
+- Pesquisa por voz, no microfone da barra de pesquisa
+- Botão de camadas no mapa para trocar o tipo sem abrir os Ajustes
+
+### Mudou
+- O Relevo agora pinta o mapa pela altitude, com os morros mais marcados
+- O servidor explica por que a SPTrans recusou a chave
+
 ## 1.2.2 (27/12/2026)
 
 ### Corrigido
