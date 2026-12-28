@@ -2,7 +2,7 @@
 
 Aplicativo web para quem pega ônibus na cidade de São Paulo. Mostra quando o ônibus chega, como está o trânsito até o ponto e por onde a linha passa. Pode ser instalado no Android e no iPhone pelo navegador.
 
-> Projeto em desenvolvimento. O tempo real depende de uma chave da SPTrans. Sem ela, o aplicativo mostra o horário da tabela e avisa na tela.
+> Projeto em desenvolvimento. Os ônibus aparecem ao vivo, com o GPS da SPTrans. Quando falta sinal, o aplicativo mostra o horário da tabela e avisa na tela.
 
 ## O que faz
 
@@ -29,7 +29,7 @@ O histórico está em [CHANGELOG.md](CHANGELOG.md).
 
 - Só linhas municipais (SPTrans). Não tem linha intermunicipal, e metrô e trem aparecem só como estação mais próxima.
 - A situação do trem e do metrô vem da página da CPTM. Se ela ficar sem atualizar por 45 minutos, o aplicativo mostra a data do aviso e não trata como atual.
-- As rotas usam a tabela, sem contar o trânsito, e vão até 4 embarques. Trem e metrô usam o intervalo da tabela da SPTrans, sem tempo real nem aviso de falha.
+- As rotas usam a tabela, sem contar o trânsito, e vão até 4 embarques. Trem e metrô usam o intervalo da tabela da SPTrans, sem posição dos trens. O aviso de falha vem da página da CPTM e só vale quando ela está atualizada.
 - O trânsito é uma estimativa feita com a previsão da SPTrans, não uma medição da rua.
 - Um site não consegue acender a tela do celular. Com a tela apagada, o alarme conta pelo tempo previsto e depende de o sistema não fechar o navegador. No iPhone toca, mas não vibra.
 - O ônibus marcado como "previsto" está onde a tabela diz que ele deveria estar. Não é o GPS dele.
