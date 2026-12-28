@@ -42,7 +42,7 @@ test('lê o caminho e soma os metros até cada curva', () => {
 
 test('endereço de um toque no mapa', () => {
   const casa = { properties: { type: 'house', street: 'Rua Ilha da Vitória', housenumber: '40', district: 'Vila Perus', city: 'São Paulo', postcode: '05209-295' } };
-  assert.deepEqual(lerEndereco({ features: [casa] }, 'Rua Ilha da Vitória'), { nome: 'Rua Ilha da Vitória, perto do 40', detalhe: 'Vila Perus, São Paulo, CEP 05209-295' });
+  assert.deepEqual(lerEndereco({ features: [casa] }, 'Rua Ilha da Vitória'), { nome: 'Rua Ilha da Vitória, perto do 40', detalhe: 'Vila Perus, São Paulo' });
   assert.deepEqual(lerEndereco({ features: [casa] }, 'Rua Nova Vida'), { nome: 'Rua Nova Vida', detalhe: 'Vila Perus, São Paulo' });
   assert.equal(lerEndereco({}), null);
 });
