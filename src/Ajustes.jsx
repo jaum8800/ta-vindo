@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { ajustes, lugares, MAPAS, TEMAS } from './ajustes.js';
+import { ajustes, lugares, MAPAS, TEMAS, tipoDeMapa } from './ajustes.js';
 import { CORES } from './cores.js';
 import { useBase } from './dados.js';
 import { useAgora } from './aovivo.js';
@@ -11,7 +11,7 @@ import { liberarSom, pedirAviso, podeAvisar, tocar } from './fundo.js';
 import { reais, TARIFA } from './tarifa.js';
 import { usePresenca } from './presenca.js';
 import Instalar from './Instalar.jsx';
-import { IconeBilhete, IconeCamadas, IconeCarta, IconeCasa, IconeInfo, IconeLua, IconeMapa, IconeMira, IconePessoas, IconeRaio, IconeSeta, IconeSino, IconeSol, IconeTrabalho } from './Icones.jsx';
+import { IconeBilhete, IconeCarta, IconeCasa, IconeInfo, IconeLua, IconeMapa, IconeMira, IconePessoas, IconeRaio, IconeSeta, IconeSino, IconeSol, IconeTrabalho } from './Icones.jsx';
 
 export const Pagina = ({ titulo, children }) => (
   <motion.div className="pagina" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 40 }}>
@@ -42,8 +42,7 @@ export default function Ajustes() {
         <Chave I={IconeSol} nome="Sol forte" detalhe="Números maiores e mais contraste" valor={a.sol} mudar={sol => m({ sol })} />
       </Grupo>
       <Grupo nome="Mapa">
-        <Escolha nome="Tipo de mapa" opcoes={MAPAS} valor={a.mapa === 'leve' ? 'leve' : 'completo'} mudar={mapa => m({ mapa })} />
-        <Chave I={IconeCamadas} nome="Relevo" detalhe="Mostra morros e vales" valor={a.relevo} mudar={relevo => m({ relevo })} />
+        <Escolha nome="Tipo de mapa" opcoes={MAPAS} valor={tipoDeMapa(a)} mudar={mapa => m({ mapa })} />
         <Chave I={IconeRaio} nome="Só texto" detalhe="Sem mapa, para internet fraca" valor={a.texto} mudar={texto => m({ texto })} />
       </Grupo>
       <Grupo nome="Meus lugares">
@@ -69,7 +68,7 @@ export default function Ajustes() {
         <Atalho I={IconeLua} nome="Tela discreta" detalhe="Preta, com uma linha de texto" href="#/discreto" />
       </Grupo>
       <Instalar />
-      <p className="credito">Linhas da SPTrans, tabela de {b.versao}. Mapa e endereços do OpenStreetMap, servidos por OpenFreeMap, Photon e Valhalla. Aplicativo independente, sem ligação com a SPTrans.</p>
+      <p className="credito">Linhas da SPTrans, tabela de {b.versao}. Mapa e endereços do OpenStreetMap, servidos por OpenFreeMap, Photon e Valhalla. Fotos aéreas de 2020 da Prefeitura de São Paulo (GeoSampa) e, em volta, EOxCloudless, da EOX (Copernicus Sentinel 2016 e 2017). Aplicativo independente, sem ligação com a SPTrans.</p>
     </Pagina>
   );
 }
@@ -104,8 +103,9 @@ export function Privacidade() {
         <h2>Sai do aparelho</h2>
         <ul>
           <li><b>Pesquisa:</b> o texto digitado e sua região aproximada vão para o Photon. Um CEP vai para o ViaCEP. Ao tocar no mapa, o lugar tocado vai para o Photon.</li>
+          <li><b>Voz:</b> se você tocar no microfone, o áudio é transformado em texto pelo serviço do seu navegador, como o do Google ou da Apple. O aplicativo recebe só o texto.</li>
           <li><b>Caminho:</b> o início e o fim da rota a pé, de carro ou de moto vão para o Valhalla. Se você sai de onde está, isso inclui sua localização.</li>
-          <li><b>Mapa:</b> as imagens da área que você olha vêm do OpenFreeMap e da Amazon.</li>
+          <li><b>Mapa:</b> as imagens da área que você olha vêm do OpenFreeMap e da Amazon. No tipo Satélite, vêm também da Prefeitura de São Paulo (GeoSampa) e da EOX.</li>
           <li><b>Ônibus ao vivo:</b> o código do ponto ou da linha vai para o servidor do aplicativo, na Cloudflare.</li>
           <li><b>Contagem de uso:</b> o servidor recebe um número sorteado, que muda todo dia, só para contar quantos aparelhos estão usando. Ele não leva nome nem localização e é apagado depois de um ou dois dias.</li>
         </ul>

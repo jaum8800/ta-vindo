@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { LngLatBounds, Map as MapaGL, Marker, setWorkerUrl } from 'maplibre-gl';
 import trabalhador from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ajustes, aoMudarSistema, corAtual, estaEscuro } from './ajustes.js';
+import './fotos.js';
+import { ajustes, aoMudarSistema, corAtual, estaEscuro, tipoDeMapa } from './ajustes.js';
 import { assinar, cena } from './cena.js';
 import { ruas, useBase } from './dados.js';
 import { bolinha, colecao, montar, traco } from './estilo-mapa.js';
 import { useLugar } from './lugar.js';
 import { distancia, fatiar, lerDesenho, medir } from './tempo.js';
 import { useBussola } from './bussola.js';
+import Camadas from './Camadas.jsx';
 import { IconeLua, IconeMira, IconeSol } from './Icones.jsx';
 
 setWorkerUrl(trabalhador);
@@ -57,7 +59,7 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
   const [falhou, falhar] = useState(false);
   const { lugar, rumo, velocidade } = useLugar();
   const bussola = useBussola();
-  const { mapa: tipo, relevo, cor, tema, sol } = ajustes.usar();
+  const { cor, tema, sol, ...outros } = ajustes.usar(), tipo = tipoDeMapa(outros);
   const [escuro, mudarEscuro] = useState(estaEscuro);
   useEffect(() => { toques.current = { tocarPonto, tocarVazio, tocarRua }; });
   useEffect(() => { const ver = () => mudarEscuro(estaEscuro()); ver(); return aoMudarSistema(ver); }, [tema, sol]);
@@ -120,11 +122,11 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
     const a = ajustes.ler();
     const tom = !estaEscuro(a) ? 'claro' : a.tema === 'preto' ? 'preto' : 'escuro';
     const r = reservas.current;
-    return montar({ tom, tipo: a.mapa === 'leve' ? 'leve' : 'completo', relevo: a.relevo, cor: corAtual(a), pontos: r.pontos, ruas: typeof r.ruas === 'object' ? r.ruas : null, tresD: !!cena.nav });
+    return montar({ tom, tipo: tipoDeMapa(a), cor: corAtual(a), pontos: r.pontos, ruas: typeof r.ruas === 'object' ? r.ruas : null, tresD: !!cena.nav });
   }
   const primeira = useRef(true);
   function refazer() { mapa.current?.setStyle(estilo(), { diff: false }); }
-  useEffect(() => { if (primeira.current) primeira.current = false; else refazer(); }, [tipo, relevo, cor, tema, sol, escuro]);
+  useEffect(() => { if (primeira.current) primeira.current = false; else refazer(); }, [tipo, cor, tema, sol, escuro]);
 
   function pintar(chaves) {
     const m = mapa.current, tem = k => chaves.includes(k);
@@ -239,6 +241,7 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
     <div className="fundo">
       <div className="mapa" ref={caixa} role="region" aria-label="Mapa" />
       {falhou && <p className="sem-gl">Este aparelho não conseguiu abrir o mapa. As listas continuam funcionando.</p>}
+      <Camadas />
       <button className="redondo tema" onClick={() => ajustes.mudar({ tema: escuro ? 'claro' : 'escuro', sol: false })} aria-label={escuro ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}>{escuro ? <IconeSol /> : <IconeLua />}</button>
       <button className={`redondo mira${solto ? ' solto' : ''}`} onClick={() => { seguindo.current = true; soltar(false); seguir(true); toques.current.tocarMira?.(); }} aria-label="Ir para onde eu estou"><IconeMira /></button>
     </div>

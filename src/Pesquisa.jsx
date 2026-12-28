@@ -5,7 +5,8 @@ import { procurar } from './servicos.js';
 import { lembrar, lugares, recentes } from './ajustes.js';
 import { useLugar } from './lugar.js';
 import { ligacao } from './ligacao.js';
-import { IconeCasa, IconeFechar, IconeLugar, IconeOnibus, IconePonto, IconeRelogio, IconeTrabalho, IconeUsar, IconeVoltar } from './Icones.jsx';
+import { useVoz } from './voz.js';
+import { IconeCasa, IconeFechar, IconeLugar, IconeMicrofone, IconeOnibus, IconePonto, IconeRelogio, IconeTrabalho, IconeUsar, IconeVoltar } from './Icones.jsx';
 
 const DESENHO = { lugar: IconeLugar, estacao: IconeLugar, ponto: IconePonto, linha: IconeOnibus };
 const ALVO = { casa: 'sua casa', trabalho: 'seu trabalho ou faculdade' };
@@ -27,6 +28,7 @@ export default function Pesquisa({ salvar }) {
   const [fora, achar] = useState({ frase: '', lista: [], erro: false });
   const [trens, guardarTrens] = useState([]);
   const campo = useRef(null);
+  const voz = useVoz(mudar);
   const q = useDeferredValue(frase.trim());
   useEffect(() => { campo.current?.focus(); estacoes().then(guardarTrens, () => {}); }, []);
 
@@ -78,10 +80,12 @@ export default function Pesquisa({ salvar }) {
     <motion.div className="pesquisa" initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 26 }} transition={{ duration: 0.2 }}>
       <form className="barra" role="search" onSubmit={e => { e.preventDefault(); if (util?.length) abrir(util[0]); }}>
         <button type="button" onClick={() => history.back()} aria-label="Voltar"><IconeVoltar /></button>
-        <input ref={campo} value={frase} onChange={e => mudar(e.target.value)} placeholder={salvar ? `Onde é ${ALVO[salvar]}?` : 'Rua, lugar, CEP ou linha'} aria-label="Pesquisar" autoComplete="off" autoCorrect="off" enterKeyHint="search" />
-        {frase && <button type="button" onClick={() => { mudar(''); campo.current?.focus(); }} aria-label="Limpar"><IconeFechar /></button>}
+        <input ref={campo} value={frase} onChange={e => { voz.parar(); mudar(e.target.value); }} placeholder={voz.ouvindo ? 'Fale o lugar, a rua ou a linha' : salvar ? `Onde é ${ALVO[salvar]}?` : 'Rua, lugar, CEP ou linha'} aria-label="Pesquisar" autoComplete="off" autoCorrect="off" enterKeyHint="search" />
+        {voz.pode && (voz.ouvindo || !frase) && <button type="button" className={voz.ouvindo ? 'ouvindo' : ''} aria-pressed={voz.ouvindo} aria-label={voz.ouvindo ? 'Parar de ouvir' : 'Pesquisar com voz'} onClick={() => { campo.current?.blur(); voz.ouvindo ? voz.parar() : voz.ouvir(); }}><IconeMicrofone /></button>}
+        {frase && !voz.ouvindo && <button type="button" onClick={() => { mudar(''); campo.current?.focus(); }} aria-label="Limpar"><IconeFechar /></button>}
       </form>
       <div className="achados">
+        {voz.recado && <p className="aviso" role="status">{voz.recado}</p>}
         {!lista && (
           <>
             {!salvar && <ul>
