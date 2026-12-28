@@ -1,16 +1,31 @@
 import { caixa } from './guardar.js';
+import { CORES } from './cores.js';
 
-export const ajustes = caixa('ta-vindo:ajustes', { tema: 'auto', sol: false, mapa: 'leve', texto: false, cautela: true });
+export const ajustes = caixa('ta-vindo:ajustes', {
+  tema: 'auto', cor: 'azul', sol: false, mapa: 'leve', relevo: true, texto: false, cautela: true, fundo: true, pediuAviso: false
+});
 export const lugares = caixa('ta-vindo:lugares', { casa: null, trabalho: null }); // { nome, lugar: [lat, lon] }
+export const recentes = caixa('ta-vindo:recentes', { lista: [] });
 
-export const MAPAS = { leve: 'Leve', ruas: 'Ruas', cinza: 'Cinza' };
-export const TEMAS = { auto: 'Automático', claro: 'Claro', escuro: 'Escuro', preto: 'Preto total' };
+export const MAPAS = { leve: 'Leve', completo: 'Completo' };
+export const TEMAS = { auto: 'Automático', claro: 'Claro', escuro: 'Escuro', preto: 'Preto' };
 
-export function aplicar({ tema, sol } = ajustes.ler()) {
-  const r = document.documentElement;
-  r.dataset.tema = sol ? 'claro' : tema;
-  r.classList.toggle('sol', sol);
+const igual = (a, b) => a.tipo === b.tipo && a.nome === b.nome && a.detalhe === b.detalhe;
+/** O último pesquisado fica em primeiro. */
+export const lembrar = x => recentes.mudar({ lista: [x, ...recentes.ler().lista.filter(y => !igual(x, y))].slice(0, 12) });
+
+export const corAtual = ({ cor } = ajustes.ler()) => CORES[cor] ?? CORES.azul;
+export function aplicar(a = ajustes.ler()) {
+  const r = document.documentElement, c = corAtual(a);
+  r.dataset.tema = a.sol ? 'claro' : a.tema;
+  r.classList.toggle('sol', a.sol);
+  r.style.setProperty('--pastel', c.pastel);
+  r.style.setProperty('--forte', c.forte);
+  r.style.setProperty('--voce', c.voce);
 }
+const escuroDoSistema = matchMedia('(prefers-color-scheme: dark)');
+export const estaEscuro = ({ tema, sol } = ajustes.ler()) => !sol && (tema === 'escuro' || tema === 'preto' || (tema === 'auto' && escuroDoSistema.matches));
+export const aoMudarSistema = f => { escuroDoSistema.addEventListener('change', f); return () => escuroDoSistema.removeEventListener('change', f); };
 
 /** Internet ruim ou economia de dados ligada. O iPhone não informa isso. */
 export const redeFraca = () => {

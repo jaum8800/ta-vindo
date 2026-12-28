@@ -62,7 +62,7 @@ function Tempo({ min, tabela }) {
 
 const AVISO = { corre: 'Dá tempo se você correr', saia: 'Saia agora que dá tempo' };
 
-export default function Chegada({ c, codigo, vivo, minha, comEstrela, lugarDoPonto, escolher, escolhida }) {
+export default function Chegada({ c, codigo, vivo, minha, comEstrela, lugarDoPonto, escolher, escolhida, children }) {
   const { lugar } = useLugar();
   const [o, ...outros] = c.onibus;
   const depois = (o ? outros.map(x => x.min) : c.tabela.slice(1)).slice(0, 2);
@@ -76,7 +76,7 @@ export default function Chegada({ c, codigo, vivo, minha, comEstrela, lugarDoPon
       <span className="destino">{c.destino}</span>
       <Tempo min={primeiro} tabela={!o || o.sinal.estado === 'perdido'} />
       <span className="detalhe">
-        {o ? <Situacao c={c} o={o} /> : c.tabela.length > 0 && <span>{vivo.dados ? 'Pela tabela. Nenhum ônibus com GPS a caminho' : 'Pela tabela'}</span>}
+        {o ? <Situacao c={c} o={o} /> : c.tabela.length > 0 && vivo.dados && <span>Pela tabela, nenhum GPS a caminho</span>}
         {depois.length > 0 && primeiro < 60 && <span className="depois">depois {depois.map(m => (m >= 60 ? relogio(agoraEmSP().minutos + m) : m)).join(' e ')}{depois.at(-1) < 60 && ' min'}</span>}
       </span>
       {urgente && <span className={`pressa ${urgente}`}>{AVISO[urgente]}, são {minutosAPe(metros)} min a pé</span>}
@@ -91,12 +91,13 @@ export default function Chegada({ c, codigo, vivo, minha, comEstrela, lugarDoPon
           <IconeEstrela cheia={minha} />
         </button>
       )}
+      {children}
     </li>
   );
 }
 
 export function Aviso({ vivo }) {
-  if (vivo.desligado) return <p className="aviso">O tempo real ainda não está ligado. Os horários são os da tabela da SPTrans.</p>;
+  if (vivo.desligado) return <p className="tabela-aviso">Horários da tabela da SPTrans</p>;
   if (vivo.erro) return <p className="aviso">{vivo.dados ? 'A SPTrans demorou para responder. Tentando de novo.' : 'Sem resposta da SPTrans agora. Mostrando os horários da tabela.'}</p>;
   return null;
 }

@@ -1,74 +1,115 @@
-import { Component, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
-import { useBase } from './dados.js';
-import { IconeBusca, IconeMais, IconeMapa, IconeOnibus, IconePonto } from './Icones.jsx';
-import MeusPontos from './MeusPontos.jsx';
-import Buscar from './Buscar.jsx';
-import Inicio from './Inicio.jsx';
-import Ir from './Ir.jsx';
-import Mais from './Mais.jsx';
-import Discreto from './Discreto.jsx';
-import Viagem, { Acompanhar, Embarque } from './Viagem.jsx';
-import { ajustes, aplicar } from './ajustes.js';
+import { Component, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { guardarTrajetos, useBase } from './dados.js';
+import { ajustes, aplicar, lugares, redeFraca } from './ajustes.js';
+import { mostrar } from './cena.js';
 import { usePontos } from './guardados.js';
-import { guardarTrajetos } from './dados.js';
-import { viagem } from './viagem.js';
+import { acompanhar } from './lugar.js';
+import { jornada } from './jornada.js';
+import { ligacao } from './ligacao.js';
+import Folha from './Folha.jsx';
+import Mapa from './Mapa.jsx';
+import Perto from './Perto.jsx';
+import MeusPontos from './MeusPontos.jsx';
 import Ponto from './Ponto.jsx';
 import Linha from './Linha.jsx';
+import Lugar from './Lugar.jsx';
+import Pesquisa from './Pesquisa.jsx';
+import Viagem, { Acompanhar, Embarque } from './Viagem.jsx';
+import Ajustes, { Feedback } from './Ajustes.jsx';
+import Discreto from './Discreto.jsx';
+import Permissoes from './Permissoes.jsx';
+import { IconeAjustes, IconeBusca, IconeCasa, IconeMapa, IconeOnibus, IconePonto, IconeTrabalho } from './Icones.jsx';
 
 const assinar = f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f));
-export const useEndereco = () => useSyncExternalStore(assinar, () => location.hash.slice(1) || '/');
+const useEndereco = () => useSyncExternalStore(assinar, () => location.hash.slice(1) || '/');
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.ir) location.hash = e.data.ir.replace(/^#/, ''); });
 
-function Tela() {
+function Aplicativo() {
   const b = useBase();
-  const [caminho, consulta = ''] = useEndereco().split('?');
+  const endereco = useEndereco();
+  const [caminho, consulta = ''] = endereco.split('?');
   const [, tela, a, s, d] = caminho.split('/').map(decodeURIComponent);
   const busca = new URLSearchParams(consulta);
-  useEffect(() => { scrollTo(0, 0); }, [caminho]);
+  const { texto } = ajustes.usar(), { modo } = jornada.usar(), salvos = lugares.usar();
+  const [altura, mudar] = useState('meio');
+  const [fraca] = useState(redeFraca);
 
-  const linha = b.porNumero.get(a), ponto = b.porCodigo.get(Number(busca.get('ponto')));
-  const sentido = linha?.sentidos[Number(s) || 0] ? Number(s) || 0 : 1;
-  const salvos = usePontos().map(p => p.codigo).join();
+  useEffect(() => { acompanhar(); }, []);
+  const codigos = usePontos().map(p => p.codigo).join();
   useEffect(() => {
-    if (!salvos || navigator.connection?.saveData) return;
-    const x = setTimeout(() => guardarTrajetos(b, salvos.split(',').map(Number)), 4000);
+    if (!codigos || navigator.connection?.saveData) return;
+    const x = setTimeout(() => guardarTrajetos(b, codigos.split(',').map(Number)), 4000);
     return () => clearTimeout(x);
-  }, [b, salvos]);
+  }, [b, codigos]);
+  // Atalhos do ícone e viagem que já acabou
+  useEffect(() => {
+    if (tela === 'ir') { const x = salvos[a]; location.replace(x ? ligacao(x.nome, x.lugar) : `#/salvar/${a === 'trabalho' ? 'trabalho' : 'casa'}`); }
+    if (tela === 'viagem' && !modo) location.replace('#/');
+  }, [tela, a, modo]);
+  useEffect(() => { if (tela !== 'viagem') mudar('meio'); if (!tela) mostrar({ base: innerHeight * 0.42 }); }, [caminho]);
 
-  if (tela === 'ponto' && b.porCodigo.has(Number(a))) return <Ponto key={a} i={b.porCodigo.get(Number(a))} />;
-  if (tela === 'linha' && b.porNumero.has(a)) return <Linha key={a} linha={b.porNumero.get(a)} sentido={Number(s) || 0} ponto={ponto} />;
-  if (tela === 'embarque' && linha) return <Embarque key={caminho} linha={linha} sentido={sentido} ponto={ponto} />;
-  if (tela === 'viagem') return <Viagem />;
-  if (tela === 'acompanhar' && linha && b.porCodigo.has(Number(d))) return <Acompanhar linha={linha} sentido={sentido} desce={b.porCodigo.get(Number(d))} carro={busca.get('carro')?.match(/^\d{1,6}$/)?.[0]} chega={busca.get('chega')?.match(/^\d\d:\d\d$/)?.[0]} ate={busca.get('ate')} />;
-  if (tela === 'ir') return <Ir key={a} fixo={['casa', 'trabalho'].includes(a) ? a : null} />;
-  if (tela === 'pontos') return <MeusPontos />;
-  if (tela === 'mais') return <Mais />;
+  // Cada abertura da pesquisa começa vazia, mesmo se a anterior ainda estiver saindo
+  const vez = useRef(0), eraPesquisa = useRef(false), pesquisando = tela === 'pesquisa' || tela === 'salvar';
+  if (pesquisando && !eraPesquisa.current) vez.current++;
+  eraPesquisa.current = pesquisando;
+
+  const linha = b.porNumero.get(a), ponto = b.porCodigo.get(Number(busca.get('ponto'))), sentido = linha?.sentidos[Number(s) || 0] ? Number(s) || 0 : 1;
+  const ll = busca.get('ll')?.split(',').map(Number);
+  let dentro;
+  if (tela === 'ponto' && b.porCodigo.has(Number(a))) dentro = <Ponto key={a} i={b.porCodigo.get(Number(a))} />;
+  else if (tela === 'linha' && linha) dentro = <Linha key={a + sentido} linha={linha} sentido={sentido} ponto={ponto} />;
+  else if (tela === 'embarque' && linha) dentro = <Embarque key={caminho} linha={linha} sentido={sentido} ponto={ponto} />;
+  else if (tela === 'lugar' && ll?.length === 2 && ll.every(Number.isFinite)) dentro = <Lugar key={consulta} nome={busca.get('n')?.slice(0, 120) || 'Lugar no mapa'} lugar={ll} modo={busca.get('modo')} />;
+  else if (tela === 'acompanhar' && linha && b.porCodigo.has(Number(d))) dentro = <Acompanhar linha={linha} sentido={sentido} desce={b.porCodigo.get(Number(d))} carro={busca.get('carro')?.match(/^\d{1,6}$/)?.[0]} chega={busca.get('chega')?.match(/^\d\d:\d\d$/)?.[0]} ate={busca.get('ate')} />;
+  else if (tela === 'pontos') dentro = <MeusPontos />;
+  else dentro = <Perto />;
+
+  const guiando = tela === 'viagem' && modo, semMapa = texto || (fraca && !guiando);
   if (tela === 'discreto') return <Discreto />;
-  if (tela === 'buscar') return <Buscar />;
-  return <Inicio key={consulta} pedido={ponto} />;
+  return (
+    <div className={`app${semMapa ? ' sem-mapa' : ''}${guiando ? ' guiando' : ''}`}>
+      {!semMapa && <Mapa tocarPonto={i => { location.hash = `/ponto/${b.p.codigo[i]}`; }} tocarVazio={() => { if (guiando) return; if (tela) location.hash = '/'; mudar('baixo'); }} />}
+      {!guiando && (
+        <>
+          <div className="busca-topo">
+            <a className="barra" href="#/pesquisa"><IconeBusca /><span>Para onde você vai?</span></a>
+            {!tela && (salvos.casa || salvos.trabalho) && <div className="atalhos">{salvos.casa && <a href="#/ir/casa"><IconeCasa />Casa</a>}{salvos.trabalho && <a href="#/ir/trabalho"><IconeTrabalho />Trabalho</a>}</div>}
+          </div>
+          <Folha altura={semMapa ? 'cheio' : altura} mudar={mudar} chave={`${tela}${a ?? ''}${consulta}`}>{dentro}</Folha>
+        </>
+      )}
+      <AnimatePresence>{guiando && <Viagem key="viagem" />}</AnimatePresence>
+      <AnimatePresence>
+        {(tela === 'pesquisa' || tela === 'salvar') && <Pesquisa key={`pesquisa${vez.current}`} salvar={tela === 'salvar' ? (a === 'trabalho' ? 'trabalho' : 'casa') : null} />}
+        {tela === 'ajustes' && <Ajustes key="ajustes" />}
+        {tela === 'feedback' && <Feedback key="feedback" />}
+      </AnimatePresence>
+      {!guiando && tela !== 'pesquisa' && tela !== 'salvar' && <Rodape tela={tela} modo={modo} />}
+      <Permissoes />
+    </div>
+  );
+}
+
+function Rodape({ tela, modo }) {
+  const item = (para, nome, Icone, sim = tela === para) => <a href={`#/${para}`} aria-current={sim ? 'page' : undefined}><span><Icone /></span>{nome}</a>;
+  return <nav className="rodape">{item('', 'Mapa', IconeMapa, !['pontos', 'ajustes', 'feedback'].includes(tela))}{item('pontos', 'Meus pontos', IconePonto)}{modo && item('viagem', 'Viagem', IconeOnibus)}{item('ajustes', 'Ajustes', IconeAjustes, tela === 'ajustes' || tela === 'feedback')}</nav>;
 }
 
 class Falha extends Component {
   state = { erro: null };
   static getDerivedStateFromError(erro) { return { erro }; }
+  componentDidCatch(e) { console.error(e); }
   render() {
     return this.state.erro
-      ? <div className="vazio"><h1>Não abriu</h1><p>Não consegui baixar os dados das linhas. Confira a internet.</p><button className="botao cheio" onClick={() => location.reload()}>Tentar de novo</button></div>
+      ? <div className="vazio"><h1>Não abriu</h1><p>Algo falhou ao carregar. Confira a internet e tente de novo.</p><button className="botao cheio" onClick={() => { location.hash = '/'; location.reload(); }}>Tentar de novo</button></div>
       : this.props.children;
   }
 }
-
-const Abrindo = () => <div className="abrindo" role="status"><span>Carregando as linhas</span><i /><i /><i /></div>;
-
-function Rodape() {
-  const tela = useEndereco().split(/[/?]/)[1];
-  const { linha } = viagem.usar();
-  if (tela === 'discreto') return null;
-  const item = (para, nome, Icone) => <a href={`#/${para}`} aria-current={tela === para ? 'page' : undefined}><Icone />{nome}</a>;
-  return <nav className="rodape">{item('', 'Mapa', IconeMapa)}{item('pontos', 'Meus pontos', IconePonto)}{linha ? item('viagem', 'Viagem', IconeOnibus) : item('buscar', 'Buscar', IconeBusca)}{item('mais', 'Mais', IconeMais)}</nav>;
-}
+const Abrindo = () => <div className="abrindo" role="status"><img src="./icones/icone.svg" alt="" width="84" height="84" /><span>Carregando as linhas</span></div>;
 
 export default function App() {
   const a = ajustes.usar();
   useEffect(() => aplicar(a), [a]);
-  return <><main><Falha><Suspense fallback={<Abrindo />}><Tela /></Suspense></Falha></main><Rodape /></>;
+  return <Falha><Suspense fallback={<Abrindo />}><Aplicativo /></Suspense></Falha>;
 }

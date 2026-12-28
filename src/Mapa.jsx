@@ -1,0 +1,199 @@
+import { useEffect, useRef, useState } from 'react';
+import { LngLatBounds, Map as MapaGL, Marker, setWorkerUrl } from 'maplibre-gl';
+import trabalhador from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { ajustes, aoMudarSistema, corAtual, estaEscuro } from './ajustes.js';
+import { assinar, cena } from './cena.js';
+import { ruas, useBase } from './dados.js';
+import { bolinha, colecao, montar, traco } from './estilo-mapa.js';
+import { useLugar } from './lugar.js';
+import { distancia, fatiar, lerDesenho, medir } from './tempo.js';
+import { useBussola } from './bussola.js';
+import { IconeMira } from './Icones.jsx';
+
+setWorkerUrl(trabalhador);
+const INICIO = [-23.5505, -46.6333], CINZA = '#94a0ad', ll = ([a, o]) => [o, a];
+let vista = null;
+
+async function carregarOnibus(m) {
+  const img = new Image();
+  img.src = './icones/onibus.png';
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = 768; c.height = 512;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0);
+  for (let k = 0; k < 24; k++) if (!m.hasImage(`bus${k}`)) m.addImage(`bus${k}`, x.getImageData((k % 6) * 128, Math.floor(k / 6) * 128, 128, 128), { pixelRatio: 2 });
+}
+
+export default function Mapa({ tocarPonto, tocarVazio }) {
+  const b = useBase();
+  const caixa = useRef(null), mapa = useRef(null), voce = useRef(null), alfinete = useRef(null);
+  const toques = useRef({});
+  const reservas = useRef({});
+  const seguindo = useRef(true), jaFoi = useRef(false);
+  const [solto, soltar] = useState(false);
+  const [falhou, falhar] = useState(false);
+  const { lugar, rumo, velocidade } = useLugar();
+  const bussola = useBussola();
+  const { mapa: tipo, relevo, cor, tema, sol } = ajustes.usar();
+  const [escuro, mudarEscuro] = useState(estaEscuro);
+  useEffect(() => { toques.current = { tocarPonto, tocarVazio }; });
+  useEffect(() => { const ver = () => mudarEscuro(estaEscuro()); ver(); return aoMudarSistema(ver); }, [tema, sol]);
+
+  // Cria uma vez só: o mapa fica embaixo de todas as telas
+  useEffect(() => {
+    reservas.current.pontos = colecao(b.p.codigo.flatMap((_, i) => (b.p.passam[i].length ? [bolinha([b.p.lat[i] / 1e5, b.p.lon[i] / 1e5], { i })] : [])));
+    let m;
+    try {
+      m = mapa.current = new MapaGL({
+        container: caixa.current, style: estilo(), center: ll(vista?.centro ?? INICIO), zoom: vista?.zoom ?? 14,
+        minZoom: 8, maxZoom: 19, maxPitch: 65, attributionControl: { compact: true }, dragRotate: true, fadeDuration: 150
+      });
+    } catch { falhar(true); return; }
+    m.touchZoomRotate.enable();
+    const tudo = () => { carregarOnibus(m).then(() => pintar(['onibus']), () => {}); pintar(Object.keys(cena)); };
+    m.once('load', () => caixa.current?.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'));
+    m.on('style.load', tudo);
+    m.on('click', e => {
+      const p = e.point, f = m.queryRenderedFeatures([[p.x - 14, p.y - 14], [p.x + 14, p.y + 14]], { layers: ['pontos'] });
+      if (!f.length || cena.nav) return toques.current.tocarVazio?.();
+      const d = x => { const q = m.project(x.geometry.coordinates); return Math.hypot(q.x - p.x, q.y - p.y); };
+      toques.current.tocarPonto(f.sort((x, y) => d(x) - d(y))[0].properties.i);
+    });
+    for (const t of ['dragstart', 'wheel']) m.on(t, () => { seguindo.current = false; soltar(true); });
+    m.on('moveend', () => { const c = m.getCenter(); vista = { centro: [c.lat, c.lng], zoom: m.getZoom() }; });
+    m.on('rotate', () => pintar(['onibus']));
+    // Sem internet, usa as ruas por onde passa ônibus, que já estão no aparelho
+    const usarReserva = () => {
+      if (reservas.current.ruas) return;
+      reservas.current.ruas = 'pedindo';
+      ruas().then(r => {
+        reservas.current.ruas = colecao([...r.fracas.map(t => traco(lerDesenho(t), { f: 0.6 })), ...r.fortes.map(t => traco(lerDesenho(t), { f: 1 }))]);
+        mapa.current?.getSource('reserva')?.setData(reservas.current.ruas);
+      }, () => { reservas.current.ruas = null; });
+    };
+    m.on('error', e => { if (e.sourceId === 'ofm' || !navigator.onLine) usarReserva(); });
+    if (!navigator.onLine) usarReserva();
+    const parar = assinar(novo => pintar(Object.keys(novo)));
+    return () => { parar(); mapa.current = null; voce.current = alfinete.current = null; m.remove(); };
+  }, [b]);
+
+  function estilo() {
+    const a = ajustes.ler();
+    const tom = !estaEscuro(a) ? 'claro' : a.tema === 'preto' ? 'preto' : 'escuro';
+    const r = reservas.current;
+    return montar({ tom, tipo: a.mapa === 'leve' ? 'leve' : 'completo', relevo: a.relevo, cor: corAtual(a), pontos: r.pontos, ruas: typeof r.ruas === 'object' ? r.ruas : null, tresD: !!cena.nav });
+  }
+  const primeira = useRef(true);
+  function refazer() { mapa.current?.setStyle(estilo(), { diff: false }); }
+  useEffect(() => { if (primeira.current) primeira.current = false; else refazer(); }, [tipo, relevo, cor, tema, sol, escuro]);
+
+  function pintar(chaves) {
+    const m = mapa.current, tem = k => chaves.includes(k);
+    if (!m) return;
+    const dado = (id, f) => m.getSource(id)?.setData(colecao(f));
+    const c = corAtual();
+    if (tem('nav')) mudarNav();
+    if (tem('linhas')) {
+      dado('linhas', cena.linhas.flatMap(l => {
+        const cor = l.cor ?? c.forte;
+        if (l.feito === undefined) return [traco(l.forma, { cor, tipo: l.tipo })];
+        // O que falta fica cinza; o que já andou fica colorido
+        const total = medir(l.forma).at(-1), f = Math.min(total, Math.max(0, l.feito));
+        return [...(f < total - 1 ? [traco(fatiar(l.forma, f, total), { cor: CINZA, tipo: l.tipo })] : []), ...(f > 1 ? [traco(fatiar(l.forma, 0, f), { cor, tipo: l.tipo })] : [])];
+      }));
+    }
+    if (tem('paradas')) dado('paradas', cena.paradas.map(p => bolinha(p.lugar, { cor: p.cor ?? c.forte })));
+    if (tem('ponto')) dado('escolhido', cena.ponto === null ? [] : [bolinha([b.p.lat[cena.ponto] / 1e5, b.p.lon[cena.ponto] / 1e5])]);
+    if (tem('onibus')) {
+      const giro = m.getBearing();
+      dado('onibus', cena.onibus.map(o => bolinha(o.lugar, { img: `bus${Math.round((((o.rumo - giro) % 360) + 360) / 15) % 24}`, nome: o.nome, cor: o.cor, forca: o.previsto ? 0.85 : 1 })));
+    }
+    if (tem('destino')) {
+      alfinete.current?.remove();
+      alfinete.current = null;
+      if (cena.destino) {
+        const e = document.createElement('div');
+        e.className = 'alfinete';
+        alfinete.current = new Marker({ element: e, anchor: 'bottom' }).setLngLat(ll(cena.destino.lugar)).addTo(m);
+      }
+    }
+    if (tem('enquadrar') && cena.enquadrar) {
+      seguindo.current = false;
+      const { pontos, zoom } = cena.enquadrar;
+      cena.enquadrar = null;
+      const padding = { top: cena.base === 230 ? 250 : 110, bottom: cena.base + 40, left: 40, right: 40 };
+      if (pontos.length === 1) m.easeTo({ center: ll(pontos[0]), zoom: zoom ?? Math.max(16, m.getZoom()), pitch: 0, offset: meio(), duration: 600 });
+      else {
+        const l = pontos.reduce((x, p) => x.extend(ll(p)), new LngLatBounds(ll(pontos[0]), ll(pontos[0])));
+        m.fitBounds(l, { padding, maxZoom: 16, pitch: 0, bearing: 0, duration: 700 });
+      }
+    }
+  }
+
+  // O mapa fica atrás das camadas: centraliza na parte que dá para ver
+  function meio() {
+    const h = caixa.current?.clientHeight ?? 0, ve = h - cena.base;
+    return [0, (cena.nav ? ve * 0.7 : (70 + ve) / 2) - h / 2];
+  }
+  const emNav = useRef(false);
+  function mudarNav() {
+    if (!!cena.nav === emNav.current) return;
+    emNav.current = !!cena.nav;
+    seguindo.current = true;
+    soltar(false);
+    if (!cena.nav) mapa.current.easeTo({ pitch: 0, bearing: 0, zoom: 16, duration: 800 });
+    voce.current?.getElement().classList.toggle('andando', !!cena.nav);
+    refazer();
+  }
+
+  // Sua posição: bolinha com cone no mapa, seta deitada na viagem
+  const direcao = velocidade > 1.2 && rumo !== null ? rumo : bussola ?? rumo ?? cena.nav?.rumo ?? null;
+  const antes = useRef(null);
+  function seguir(rapido) {
+    const m = mapa.current;
+    if (!m || !lugar) return;
+    if (cena.nav) {
+      m.easeTo({ center: ll(cena.nav.lugar ?? lugar), bearing: direcao ?? m.getBearing(), pitch: 60, zoom: cena.nav.zoom ?? 17.3, offset: meio(), duration: rapido ? 700 : 1000, easing: t => t });
+    } else m.easeTo({ center: ll(lugar), zoom: Math.max(16, m.getZoom()), bearing: 0, pitch: 0, offset: meio(), duration: 600 });
+  }
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m || !lugar) return;
+    const onde = cena.nav?.lugar ?? lugar;
+    if (!voce.current) {
+      const e = document.createElement('div');
+      e.innerHTML = '<i class="cone"></i><i class="bola"></i><svg class="seta" viewBox="0 0 48 48"><path class="s1" d="M24 3 43 43 24 34 5 43Z"/><path class="s2" d="M24 3 24 34 5 43Z"/></svg>';
+      voce.current = new Marker({ element: e, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(ll(onde)).addTo(m);
+    }
+    const e = voce.current.getElement();
+    e.classList.add('voce');
+    e.classList.toggle('andando', !!cena.nav);
+    e.classList.toggle('sem-rumo', direcao === null);
+    if (direcao !== null) voce.current.setRotation(direcao);
+    // Desliza até a posição nova em vez de pular
+    const de = antes.current ?? onde, inicio = performance.now();
+    let quadro;
+    const passo = agora => {
+      const t = Math.min(1, (agora - inicio) / 900);
+      antes.current = [de[0] + (onde[0] - de[0]) * t, de[1] + (onde[1] - de[1]) * t];
+      voce.current?.setLngLat(ll(antes.current));
+      if (t < 1) quadro = requestAnimationFrame(passo);
+    };
+    if (distancia(de, onde) > 400) antes.current = onde;
+    quadro = requestAnimationFrame(passo);
+    if (seguindo.current && (cena.nav || (!jaFoi.current && cena.ponto === null && !cena.linhas.length))) seguir();
+    jaFoi.current = true;
+    return () => cancelAnimationFrame(quadro);
+  }, [lugar, direcao]);
+  useEffect(() => assinar(n => { if ('nav' in n && n.nav && seguindo.current) seguir(true); }));
+
+  return (
+    <div className="fundo">
+      <div className="mapa" ref={caixa} role="region" aria-label="Mapa" />
+      {falhou && <p className="sem-gl">Este aparelho não conseguiu abrir o mapa. As listas continuam funcionando.</p>}
+      <button className={`redondo mira${solto ? ' solto' : ''}`} onClick={() => { seguindo.current = true; soltar(false); seguir(true); toques.current.tocarMira?.(); }} aria-label="Ir para onde eu estou"><IconeMira /></button>
+    </div>
+  );
+}

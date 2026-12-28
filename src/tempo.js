@@ -83,7 +83,7 @@ export const distancia = (a, b) => Math.hypot((a[0] - b[0]) * M_LAT, (a[1] - b[1
 /** A pé, com 30% a mais que a linha reta por causa dos quarteirões. */
 export const minutosAPe = metros => Math.max(1, Math.round((metros * 1.3) / 75));
 
-export function lerDesenho(texto) {
+export function lerDesenho(texto, escala = 1e5) {
   const pontos = [];
   let i = 0, lat = 0, lon = 0;
   const numero = () => {
@@ -93,7 +93,7 @@ export function lerDesenho(texto) {
   };
   while (i < texto.length) {
     lat += numero(); lon += numero();
-    pontos.push([lat / 1e5, lon / 1e5]);
+    pontos.push([lat / escala, lon / escala]);
   }
   return pontos;
 }
@@ -154,4 +154,56 @@ export function pressa(min, metros) {
 /** Pontos que faltam até a descida, contando ela. */
 export function faltamPontos(metrosDosPontos, andou, descida) {
   return metrosDosPontos.filter(m => m > andou + 40 && m <= descida + 1).length;
+}
+
+const medidas = new WeakMap();
+/** Metros acumulados em cada vértice do desenho. */
+export function medir(desenho) {
+  if (!medidas.has(desenho)) {
+    const m = [0];
+    for (let i = 1; i < desenho.length; i++) m.push(m[i - 1] + distancia(desenho[i - 1], desenho[i]));
+    medidas.set(desenho, m);
+  }
+  return medidas.get(desenho);
+}
+
+/** Direção de a para b, em graus, com 0 no norte. */
+export const rumo = (a, b) => ((Math.atan2((b[1] - a[1]) * M_LON, (b[0] - a[0]) * M_LAT) * 180) / Math.PI + 360) % 360;
+
+/** Lugar e direção de quem andou tantos metros do desenho. */
+export function noTrajeto(desenho, metros) {
+  const m = medir(desenho);
+  const alvo = Math.min(m.at(-1), Math.max(0, metros));
+  let a = 0, z = m.length - 1;
+  while (a + 1 < z) { const k = (a + z) >> 1; if (m[k] <= alvo) a = k; else z = k; }
+  const p = desenho[a], q = desenho[z], t = m[z] > m[a] ? (alvo - m[a]) / (m[z] - m[a]) : 0;
+  return { lugar: [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], rumo: rumo(p, q) };
+}
+
+/** Pedaço do desenho entre duas distâncias. */
+export function fatiar(desenho, de, ate) {
+  const m = medir(desenho);
+  return [noTrajeto(desenho, de).lugar, ...desenho.filter((_, i) => m[i] > de && m[i] < ate), noTrajeto(desenho, ate).lugar];
+}
+
+/** Data, minutos do dia com fração de segundo, em São Paulo. */
+export const instante = (data = new Date()) => { const a = agoraEmSP(data); return { dia: a.dia, minutos: a.minutos + (data.getTime() % 60000) / 60000 }; };
+
+/**
+ * Onde os ônibus deveriam estar agora, em metros, se tudo saísse na hora da tabela.
+ * É uma previsão: serve para dar uma ideia, não é o GPS do ônibus.
+ */
+export function emViagem(trajeto, agora) {
+  const [, servico, duracao, total, intervalos] = trajeto;
+  if (!duracao) return [];
+  const saida = [];
+  for (let h = Math.floor((agora.minutos - duracao) / 60); h <= Math.floor(agora.minutos / 60); h++) {
+    const intervalo = intervalos[((h % 24) + 24) % 24];
+    if (!intervalo || !rodaNoDia(servico, somarDias(agora.dia, Math.floor(h / 24)))) continue;
+    for (let s = 0; s < 3600; s += intervalo) {
+      const foi = agora.minutos - h * 60 - s / 60;
+      if (foi >= 0 && foi <= duracao) saida.push({ id: `${h}:${s}`, metros: (foi / duracao) * total });
+    }
+  }
+  return saida.sort((x, y) => y.metros - x.metros);
 }

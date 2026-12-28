@@ -61,10 +61,10 @@ export default function MeusPontos() {
         <div className="boas-vindas">
           <p>Salve os pontos que você usa. Eles ficam aqui, na ordem que você quiser, e abrem até sem internet.</p>
           <a className="botao cheio" href="#/">Escolher no mapa</a>
-          <a className="botao" href="#/buscar">Buscar</a>
+          <a className="botao" href="#/pesquisa">Pesquisar</a>
         </div>
       )}
-      {vivo.desligado && validos.length > 0 && !arrumando && <Aviso vivo={vivo} />}
+      {validos.length > 0 && !arrumando && <Aviso vivo={{ desligado: vivo.desligado }} />}
       {arrumando && validos.length > 0
         ? <Reorder.Group axis="y" values={pontos} onReorder={ordenar} className="lista">{pontos.map((p, n) => b.porCodigo.has(p.codigo) && <Arrumar key={p.codigo} salvo={p} n={n} total={pontos.length} />)}</Reorder.Group>
         : validos.map(p => <Salvo key={p.codigo} salvo={p} agora={agora} />)}

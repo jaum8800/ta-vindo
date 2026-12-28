@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { ligacao } from './ligacao.js';
 import { estacoes, parada, passamEm, useBase } from './dados.js';
 import { alternativas, noturnas } from './rotas.js';
 import { agoraEmSP, distancia, minutosAPe } from './tempo.js';
 import { lugares } from './ajustes.js';
-import { bilhete, minutosDoBilhete } from './viagem.js';
+import { bilhete, minutosDoBilhete } from './jornada.js';
 import { TARIFA } from './tarifa.js';
 import { Placa } from './Chegada.jsx';
 
@@ -20,7 +21,6 @@ export function Alternativa({ i, c, lista }) {
   return <li className="alternativa">A {c.linha.numero} {demora === undefined ? 'não está rodando' : 'vai demorar'}. <a href={`#/linha/${outra.linha.numero}/${outra.sentido}`}><Placa linha={outra.linha} /></a> passa em {melhor(outra)} min e vai para o mesmo lugar.</li>;
 }
 
-export const mapaAPe = l => `https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${l.join(',')}`;
 export const uber = (l, nome) => `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=${l[0]}&dropoff[longitude]=${l[1]}&dropoff[nickname]=${encodeURIComponent(nome)}`;
 
 /** Aparece quando nada passa nos próximos 25 minutos. */
@@ -39,8 +39,8 @@ export function PlanoB({ i, lista, data }) {
     <section className="plano-b">
       <h3>{tempos.length ? `O próximo só em ${Math.min(...tempos)} min` : 'Nenhum ônibus aqui agora'}</h3>
       {n.map(x => <a key={x.linha.numero + x.sentido} className="opcao" href={`#/ponto/${b.p.codigo[x.i]}`}><Placa linha={x.linha} /><span>{x.linha.sentidos[x.sentido][0]}<small>Noturno, em {x.min} min, {parada(b, x.i).nome}</small></span></a>)}
-      {trem && trem.m < 4000 && <a className="opcao" href={mapaAPe(trem.l)} target="_blank" rel="noreferrer"><b>{trem.linhas[0].startsWith('Metrô') ? 'Metrô' : 'Trem'}</b><span>Estação {trem.nome}<small>{minutosAPe(trem.m)} min a pé. Confira se ainda está aberta</small></span></a>}
-      <a className="opcao" href={casa ? uber(casa.lugar, casa.nome) : 'https://m.uber.com/ul/?action=setPickup&pickup=my_location'} target="_blank" rel="noreferrer"><b>Uber</b><span>{casa ? 'Ir para casa' : 'Pedir um carro'}<small>{casa ? 'Abre com o destino preenchido' : 'Salve sua casa em Ir para já abrir com o destino'}</small></span></a>
+      {trem && trem.m < 4000 && <a className="opcao" href={ligacao(`Estação ${trem.nome}`, trem.l, 'pe')}><b>{trem.linhas[0].startsWith('Metrô') ? 'Metrô' : 'Trem'}</b><span>Estação {trem.nome}<small>{minutosAPe(trem.m)} min a pé. Confira se ainda está aberta</small></span></a>}
+      <a className="opcao" href={casa ? uber(casa.lugar, casa.nome) : 'https://m.uber.com/ul/?action=setPickup&pickup=my_location'} target="_blank" rel="noreferrer"><b>Uber</b><span>{casa ? 'Ir para casa' : 'Pedir um carro'}<small>{casa ? 'Abre com o destino preenchido' : 'Salve sua casa nos Ajustes para abrir com o destino'}</small></span></a>
     </section>
   );
 }

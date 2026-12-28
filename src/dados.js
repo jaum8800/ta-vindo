@@ -7,7 +7,7 @@ const baixar = async caminho => {
   return r.json();
 };
 
-const limpar = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const limpar = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export const base = Promise.all([baixar('linhas.json'), baixar('paradas.json')]).then(([l, p]) => {
   const linhas = l.linhas.map(([numero, nome, cor, sentidos], i) => ({ i, numero, nome, cor: `#${cor}`, sentidos }));
@@ -20,7 +20,7 @@ export const base = Promise.all([baixar('linhas.json'), baixar('paradas.json')])
 export const useBase = () => use(base);
 
 export function parada({ p }, i) {
-  return i === undefined ? null : { i, codigo: p.codigo[i], nome: p.nome[i], referencia: p.referencia[i], lugar: [p.lat[i] / 1e5, p.lon[i] / 1e5] };
+  return i === undefined ? null : { i, codigo: p.codigo[i], nome: p.nome[i].replace(/, 0$/, ''), referencia: p.referencia[i], lugar: [p.lat[i] / 1e5, p.lon[i] / 1e5] };
 }
 
 /** Linhas que passam no ponto: [{ linha, sentido, metros }] */
@@ -46,6 +46,24 @@ export function perto({ p }, [lat, lon], quantos, raio = 1500) {
 }
 
 let textos;
+/** Nomes parecidos, para quando a pessoa não sabe escrever o nome certinho. */
+export function parecidos(b, frase, limite = 5) {
+  const partes = t => { const x = `  ${limpar(t)} `, s = new Set(); for (let i = 0; i < x.length - 2; i++) s.add(x.slice(i, i + 3)); return s; };
+  const q = partes(frase);
+  if (q.size < 5) return [];
+  const notas = [];
+  b.p.nome.forEach((n, i) => {
+    if (!b.p.passam[i].length) return;
+    const x = partes(n.split(',')[0]);
+    let iguais = 0;
+    q.forEach(k => { if (x.has(k)) iguais++; });
+    const nota = (2 * iguais) / (q.size + x.size);
+    if (nota > 0.5) notas.push([nota, i, n.split(',')[0]]);
+  });
+  const vistos = new Set();
+  return notas.sort((x, y) => y[0] - x[0]).filter(x => !vistos.has(x[2]) && vistos.add(x[2])).slice(0, limite).map(x => x[1]);
+}
+
 export function buscar(b, frase, limite = 25) {
   textos ??= {
     linhas: b.linhas.map(l => limpar(`${l.numero} ${l.nome} ${l.sentidos.map(s => s?.[0] ?? '').join(' ')}`)),
