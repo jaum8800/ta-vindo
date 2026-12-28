@@ -20,10 +20,12 @@ async function lembrar(chave, tempo, buscar) {
 }
 
 async function entrar(env) {
-  const r = await fetch(`${env.SPTRANS_URL || PADRAO}/Login/Autenticar?token=${encodeURIComponent(env.SPTRANS_TOKEN)}`, {
-    method: 'POST', headers: { 'content-length': '0' }
-  });
-  if (!r.ok || (await r.text()).trim() !== 'true') throw new Error('A SPTrans recusou a chave');
+  const chave = env.SPTRANS_TOKEN.replace(/\s+/g, ''); // copiar do site às vezes traz espaço junto
+  const r = await fetch(`${env.SPTRANS_URL || PADRAO}/Login/Autenticar?token=${encodeURIComponent(chave)}`, { method: 'POST', body: '' });
+  if (!r.ok) throw new Error(`A SPTrans respondeu ${r.status} na entrada`);
+  if ((await r.text()).trim() !== 'true') {
+    throw new Error(`A SPTrans recusou a chave${/^[0-9a-f]{64}$/i.test(chave) ? '' : '. Ela parece incompleta: copie de novo'}`);
+  }
   return (r.headers.get('set-cookie') || '').split(';')[0];
 }
 
