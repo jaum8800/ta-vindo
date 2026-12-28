@@ -19,6 +19,7 @@ export const IconeCadeira = () => <Icone><circle cx="10" cy="4" r="1.5" /><path 
 export const IconeOnibus = () => <Icone><rect x="5" y="3" width="14" height="15" rx="2.5" /><path d="M5 12h14M8 18v3M16 18v3M8.5 15h.01M15.5 15h.01M9 6h6" /></Icone>;
 export const IconeCarro = () => <Icone><path d="M4 16v-4l2-5a2 2 0 0 1 2-1.500h8a2 2 0 0 1 2 1.500l2 5v4zM4 12h16M6 16v2.500M18 16v2.500M7.5 14h.01M16.5 14h.01" /></Icone>;
 export const IconeMoto = () => <Icone><circle cx="5.5" cy="16.5" r="3" /><circle cx="18.5" cy="16.5" r="3" /><path d="M8.5 16.500h5l3-6H9l-3 3M14 6h2.500l2 7.500M7 9.500h3" /></Icone>;
+export const IconeBicicleta = () => <Icone><circle cx="5.500" cy="16.500" r="3.500" /><circle cx="18.500" cy="16.500" r="3.500" /><path d="M5.500 16.500 9 9h6l3.500 7.500M9 9l3.500 7.500H5.500M12.500 16.500 15 9l-.8-2.500h2.300M7.500 9H10" /></Icone>;
 export const IconeAjustes = () => <Icone><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></Icone>;
 export const IconeLugar = () => <Icone><path d="M12 21c5-5 7-8 7-11a7 7 0 1 0-14 0c0 3 2 6 7 11z" /><circle cx="12" cy="10" r="2.5" /></Icone>;
 export const IconeCasa = () => <Icone><path d="m4 11 8-7 8 7M6 10v10h12V10M10 20v-6h4v6" /></Icone>;

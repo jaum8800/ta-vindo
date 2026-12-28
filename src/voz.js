@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const Fala = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+export const temVoz = !!Fala;
 const RECADOS = {
   'not-allowed': 'O microfone está bloqueado. Libere nas permissões do site e tente de novo.',
   'service-not-allowed': 'O microfone está bloqueado. Libere nas permissões do site e tente de novo.',

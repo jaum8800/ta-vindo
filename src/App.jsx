@@ -6,8 +6,9 @@ import { mostrar } from './cena.js';
 import { usePontos } from './guardados.js';
 import { abrirLocalizacao } from './lugar.js';
 import { jornada } from './jornada.js';
-import { ligacao } from './ligacao.js';
+import { ligacao, previa } from './ligacao.js';
 import { marcarPresenca } from './presenca.js';
+import { temVoz } from './voz.js';
 import Folha from './Folha.jsx';
 import Mapa from './Mapa.jsx';
 import Perto from './Perto.jsx';
@@ -22,7 +23,7 @@ import Ajustes, { Feedback, Privacidade } from './Ajustes.jsx';
 import Discreto from './Discreto.jsx';
 import Atualizar from './Atualizar.jsx';
 import Permissoes from './Permissoes.jsx';
-import { IconeAjustes, IconeBusca, IconeCasa, IconeMapa, IconeOnibus, IconePonto, IconeTrabalho } from './Icones.jsx';
+import { IconeAjustes, IconeBusca, IconeCasa, IconeMapa, IconeMicrofone, IconeOnibus, IconePonto, IconeTrabalho } from './Icones.jsx';
 
 const assinar = f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f));
 const useEndereco = () => useSyncExternalStore(assinar, () => location.hash.slice(1) || '/');
@@ -64,7 +65,7 @@ function Aplicativo() {
   else if (tela === 'linha' && linha) dentro = <Linha key={a + sentido} linha={linha} sentido={sentido} ponto={ponto} />;
   else if (tela === 'embarque' && linha) dentro = <Embarque key={caminho} linha={linha} sentido={sentido} ponto={ponto} />;
   else if (tela === 'lugar' && ll?.length === 2 && ll.every(Number.isFinite)) dentro = <Lugar key={consulta} nome={busca.get('n')?.slice(0, 120) || 'Lugar no mapa'} lugar={ll} modo={busca.get('modo')} />;
-  else if (tela === 'aqui' && ll?.length === 2 && ll.every(Number.isFinite)) dentro = <Aqui key={consulta} lugar={ll} rua={busca.get('rua')?.slice(0, 120)} />;
+  else if (tela === 'aqui' && ll?.length === 2 && ll.every(Number.isFinite)) dentro = <Aqui key={consulta} lugar={ll} rua={busca.get('rua')?.slice(0, 120)} dado={busca.get('n') ? { nome: busca.get('n').slice(0, 120), detalhe: busca.get('d')?.slice(0, 160) ?? '' } : null} />;
   else if (tela === 'acompanhar' && linha && b.porCodigo.has(Number(d))) dentro = <Acompanhar linha={linha} sentido={sentido} desce={b.porCodigo.get(Number(d))} carro={busca.get('carro')?.match(/^\d{1,6}$/)?.[0]} chega={busca.get('chega')?.match(/^\d\d:\d\d$/)?.[0]} ate={busca.get('ate')} />;
   else if (tela === 'pontos') dentro = <MeusPontos />;
   else dentro = <Perto />;
@@ -73,11 +74,11 @@ function Aplicativo() {
   if (tela === 'discreto') return <Discreto />;
   return (
     <div className={`app${semMapa ? ' sem-mapa' : ''}${guiando ? ' guiando' : ''}`}>
-      {!semMapa && <Mapa tocarPonto={i => { location.hash = `/ponto/${b.p.codigo[i]}`; }} tocarRua={([lat, lon], rua) => { if (!guiando) location.hash = `/aqui?${new URLSearchParams({ ll: `${lat.toFixed(5)},${lon.toFixed(5)}`, ...(rua && { rua }) })}`; }} tocarVazio={() => { if (guiando) return; if (tela) location.hash = '/'; mudar('baixo'); }} />}
+      {!semMapa && <Mapa tocarPonto={i => { location.hash = `/ponto/${b.p.codigo[i]}`; }} tocarRua={([lat, lon], rua) => { if (!guiando) location.hash = `/aqui?${new URLSearchParams({ ll: `${lat.toFixed(5)},${lon.toFixed(5)}`, ...(rua && { rua }) })}`; }} tocarEstacao={i => { location.hash = previa(b.p.nome[i], [b.p.lat[i] / 1e5, b.p.lon[i] / 1e5]); }} tocarVazio={() => { if (guiando) return; if (tela) location.hash = '/'; mudar('baixo'); }} />}
       {!guiando && (
         <>
           <div className="busca-topo">
-            <a className="barra" href="#/pesquisa"><IconeBusca /><span>Para onde você vai?</span></a>
+            <div className="barra"><a href="#/pesquisa"><IconeBusca /><span>Para onde você vai?</span></a>{temVoz && <a className="falar" href="#/pesquisa?voz=1" aria-label="Pesquisar com voz"><IconeMicrofone /></a>}</div>
             {!tela && (salvos.casa || salvos.trabalho) && <div className="atalhos">{salvos.casa && <a href="#/ir/casa"><IconeCasa />Casa</a>}{salvos.trabalho && <a href="#/ir/trabalho"><IconeTrabalho />Trabalho</a>}</div>}
           </div>
           <Folha altura={semMapa ? 'cheio' : altura} mudar={mudar} chave={`${tela}${a ?? ''}${consulta}`}>{dentro}</Folha>
@@ -85,7 +86,7 @@ function Aplicativo() {
       )}
       <AnimatePresence>{guiando && <Viagem key="viagem" />}</AnimatePresence>
       <AnimatePresence>
-        {pesquisando && <Pesquisa key={`${tela}${vez.current}`} salvar={tela === 'partida' ? 'partida' : tela === 'salvar' ? (a === 'trabalho' ? 'trabalho' : 'casa') : null} />}
+        {pesquisando && <Pesquisa key={`${tela}${vez.current}`} falar={busca.get('voz') === '1'} salvar={tela === 'partida' ? 'partida' : tela === 'salvar' ? (a === 'trabalho' ? 'trabalho' : 'casa') : null} />}
         {tela === 'ajustes' && <Ajustes key="ajustes" />}
         {tela === 'privacidade' && <Privacidade key="privacidade" />}
         {tela === 'feedback' && <Feedback key="feedback" />}

@@ -62,7 +62,19 @@ function ruaPerto(m, p) {
   return melhor;
 }
 
-export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
+/** Linhas e estações de trem e metrô. Estações com o mesmo nome viram uma só. */
+function redeDeTrilhos(b) {
+  const tracos = [], vistas = new Map();
+  for (const l of b.linhas) {
+    if (!l.trajeto) continue;
+    const s = l.trajeto[0] ?? l.trajeto[1];
+    tracos.push(traco(lerDesenho(s[0]), { cor: l.cor }));
+    for (const k of s[1]) { const i = k + b.p.trilhos, nome = b.p.nome[i].replace('Estação ', ''); if (!vistas.has(nome)) vistas.set(nome, bolinha([b.p.lat[i] / 1e5, b.p.lon[i] / 1e5], { i, nome, cor: l.cor })); }
+  }
+  return { trilhos: colecao(tracos), estacoes: colecao([...vistas.values()]) };
+}
+
+export default function Mapa({ tocarPonto, tocarVazio, tocarRua, tocarEstacao }) {
   const b = useBase();
   const caixa = useRef(null), mapa = useRef(null), voce = useRef(null), alfinete = useRef(null);
   const toques = useRef({});
@@ -74,12 +86,13 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
   const bussola = useBussola();
   const { cor, tema, sol, ...outros } = ajustes.usar(), tipo = tipoDeMapa(outros);
   const [escuro, mudarEscuro] = useState(estaEscuro);
-  useEffect(() => { toques.current = { tocarPonto, tocarVazio, tocarRua }; });
+  useEffect(() => { toques.current = { tocarPonto, tocarVazio, tocarRua, tocarEstacao }; });
   useEffect(() => { const ver = () => mudarEscuro(estaEscuro()); ver(); return aoMudarSistema(ver); }, [tema, sol]);
 
   // Cria uma vez só: o mapa fica embaixo de todas as telas
   useEffect(() => {
     reservas.current.pontos = colecao(b.p.codigo.flatMap((_, i) => (i < b.p.trilhos && b.p.passam[i].length ? [bolinha([b.p.lat[i] / 1e5, b.p.lon[i] / 1e5], { i })] : [])));
+    Object.assign(reservas.current, redeDeTrilhos(b));
     let m;
     try {
       m = mapa.current = new MapaGL({
@@ -107,7 +120,10 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
     m.on('contextmenu', e => { e.originalEvent.preventDefault(); largar(); if (Date.now() - segurou > 1500) { segurou = Date.now(); escolher(e.point, e.lngLat); } });
     m.on('click', e => {
       if (Date.now() - segurou < 900) return;
-      const p = e.point, f = m.queryRenderedFeatures([[p.x - 14, p.y - 14], [p.x + 14, p.y + 14]], { layers: ['pontos'] });
+      const p = e.point, perto = [[p.x - 14, p.y - 14], [p.x + 14, p.y + 14]];
+      const estacao = !cena.nav && m.getLayer('estacoes') && m.queryRenderedFeatures(perto, { layers: ['estacoes'] })[0];
+      if (estacao) return toques.current.tocarEstacao?.(estacao.properties.i);
+      const f = m.queryRenderedFeatures([[p.x - 14, p.y - 14], [p.x + 14, p.y + 14]], { layers: ['pontos'] });
       if (!f.length && !cena.nav && m.getZoom() >= 13.5 && ruaPerto(m, p)?.px < 14) return escolher(p, e.lngLat);
       if (!f.length || cena.nav) return toques.current.tocarVazio?.();
       const d = x => { const q = m.project(x.geometry.coordinates); return Math.hypot(q.x - p.x, q.y - p.y); };
@@ -135,11 +151,11 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
     const a = ajustes.ler();
     const tom = !estaEscuro(a) ? 'claro' : a.tema === 'preto' ? 'preto' : 'escuro';
     const r = reservas.current;
-    return montar({ tom, tipo: tipoDeMapa(a), cor: corAtual(a), pontos: r.pontos, ruas: typeof r.ruas === 'object' ? r.ruas : null, tresD: !!cena.nav });
+    return montar({ tom, tipo: tipoDeMapa(a), cor: corAtual(a), pontos: r.pontos, ruas: typeof r.ruas === 'object' ? r.ruas : null, tresD: !!cena.nav, ...(a.trilhos && { trilhos: r.trilhos, estacoes: r.estacoes }) });
   }
   const primeira = useRef(true);
   function refazer() { mapa.current?.setStyle(estilo(), { diff: false }); }
-  useEffect(() => { if (primeira.current) primeira.current = false; else refazer(); }, [tipo, cor, tema, sol, escuro]);
+  useEffect(() => { if (primeira.current) primeira.current = false; else refazer(); }, [tipo, cor, tema, sol, escuro, outros.trilhos]);
 
   function pintar(chaves) {
     const m = mapa.current, tem = k => chaves.includes(k);
@@ -148,6 +164,9 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
     const c = corAtual();
     if (tem('nav')) mudarNav();
     if (tem('linhas')) {
+      // Com uma rota na tela, a rede de trilhos fica mais apagada
+      const forca = cena.linhas.length ? 0.3 : 0.85;
+      if (m.getLayer('trilhos')) { m.setPaintProperty('trilhos', 'line-opacity', forca); m.setPaintProperty('trilhos-fundo', 'line-opacity', forca * 0.8); }
       dado('linhas', cena.linhas.filter(l => l.forma.length > 1).flatMap(l => {
         const cor = l.cor ?? c.forte;
         if (l.feito === undefined) return [traco(l.forma, { cor, tipo: l.tipo })];

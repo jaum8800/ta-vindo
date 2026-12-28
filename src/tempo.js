@@ -212,3 +212,17 @@ export function emViagem(trajeto, agora) {
   }
   return saida.sort((x, y) => y.metros - x.metros);
 }
+
+const DIAS = { USD: 'todos os dias', U__: 'em dias úteis', US_: 'de segunda a sábado', U_D: 'dias úteis e domingos', _S_: 'aos sábados', __D: 'domingos e feriados', _SD: 'sábados, domingos e feriados' };
+/** Horário em que a linha circula, pelas horas em que há saídas na tabela. */
+export function circula([, servico, , , intervalos]) {
+  const dias = DIAS[servico] ?? '', tem = h => !!intervalos[((h % 24) + 24) % 24];
+  if (!intervalos.some(Boolean)) return '';
+  if (intervalos.every(Boolean)) return `Circula 24 horas, ${dias}`;
+  // O dia da linha começa depois da maior pausa: uma linha noturna vai de um dia para o outro
+  let maior = -1, inicio = 0;
+  for (let h = 0; h < 24; h++) if (tem(h) && !tem(h - 1)) { let p = 1; while (!tem(h - 1 - p)) p++; if (p > maior) { maior = p; inicio = h; } }
+  let fim = inicio; for (let k = 0; k < 24; k++) if (tem(inicio + k)) fim = inicio + k;
+  const furos = Array.from({ length: fim - inicio + 1 }, (_, k) => tem(inicio + k)).includes(false);
+  return `Circula das ${relogio(inicio * 60)} às ${relogio((fim + 1) * 60)}, ${dias}${furos ? ', com pausas' : ''}`;
+}

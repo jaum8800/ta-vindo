@@ -43,6 +43,7 @@ export default function Ajustes() {
       </Grupo>
       <Grupo nome="Mapa">
         <Escolha nome="Tipo de mapa" opcoes={MAPAS} valor={tipoDeMapa(a)} mudar={mapa => m({ mapa })} />
+        <Chave I={IconeMapa} nome="Trem e metrô no mapa" detalhe="Linhas e estações, com as cores oficiais" valor={a.trilhos} mudar={trilhos => m({ trilhos })} />
         <Chave I={IconeRaio} nome="Só texto" detalhe="Sem mapa, para internet fraca" valor={a.texto} mudar={texto => m({ texto })} />
       </Grupo>
       <Grupo nome="Meus lugares">
@@ -52,7 +53,7 @@ export default function Ajustes() {
       <Grupo nome="Viagem" pe="Com a tela apagada, o aplicativo calcula a descida pelo tempo, porque o navegador costuma parar o GPS. Se o ônibus atrasar, o aviso pode vir antes da hora.">
         <Atalho I={IconeSino} nome="Avisos" detalhe={{ granted: 'Ligados', denied: 'Bloqueados. Libere nas permissões do site', default: 'Tocar para ligar', sem: 'No iPhone, instale o aplicativo primeiro' }[aviso]} onClick={async () => { await pedirAviso(); if (podeAvisar()) ver(Notification.permission); }} />
         <Chave I={IconeLua} nome="Avisar com a tela apagada" detalhe="Pausa a música que estiver tocando" valor={a.fundo} mudar={fundo => m({ fundo })} />
-        <Chave I={IconeMapa} nome="Rota cautelosa à noite" detalhe="Depois das 20h, anda menos e evita troca. Não garante segurança" valor={a.cautela} mudar={cautela => m({ cautela })} />
+        <Chave I={IconeMapa} nome="Rota cautelosa à noite" detalhe="Depois das 20h, anda menos e evita troca. Não garante segurança" valor={a.cautelosa} mudar={cautelosa => m({ cautelosa })} />
         <Atalho I={IconeSino} nome="Testar o alarme" onClick={() => { liberarSom(); tocar(); }} />
         <Atalho I={IconeMira} nome="Localização" detalhe={falta === 'pedir' ? 'Ainda não permitida' : falta === 'permissao' ? 'Bloqueada no navegador' : falta === 'aparelho' ? 'Sem permissão no celular' : falta ? 'O celular não respondeu' : lugar ? 'Ligada' : 'Procurando'} href="#/" />
       </Grupo>
@@ -107,6 +108,7 @@ export function Privacidade() {
           <li><b>Caminho:</b> o início e o fim da rota a pé, de carro ou de moto vão para o Valhalla. Se você sai de onde está, isso inclui sua localização. O lugar de saída que você escreve não fica guardado para a próxima vez.</li>
           <li><b>Mapa:</b> as imagens da área que você olha vêm do OpenFreeMap e da Amazon. No tipo Satélite, vêm também da Prefeitura de São Paulo (GeoSampa) e da EOX.</li>
           <li><b>Ônibus ao vivo:</b> o código do ponto ou da linha vai para o servidor do aplicativo, na Cloudflare.</li>
+          <li><b>Situação do trem e do metrô:</b> o servidor do aplicativo lê a página da CPTM. Nada sobre você é enviado.</li>
           <li><b>Contagem de uso:</b> o servidor recebe um número sorteado, que muda todo dia, só para contar quantos aparelhos estão usando. Ele não leva nome nem localização e é apagado depois de um ou dois dias.</li>
         </ul>
         <p>Como em qualquer site, esses serviços também veem o endereço de internet (IP) de quem acessa.</p>

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { parada, useBase } from './dados.js';
 import { useAgora, useAoVivo } from './aovivo.js';
-import { agoraEmSP, emViagem, instante, ondeEsta, relogio, rodaNoDia, sinal } from './tempo.js';
+import { agoraEmSP, circula, emViagem, instante, ondeEsta, relogio, rodaNoDia, sinal } from './tempo.js';
 import { enquadrar, useCena } from './cena.js';
 import { Placa, useTrajeto } from './Chegada.jsx';
 import { ligacao } from './ligacao.js';
 import { veiculo } from './veiculo.js';
+import Situacao from './Situacao.jsx';
+import { situacaoDa, useSituacao } from './situacao.js';
 import Frota from './Frota.jsx';
 import { IconeOnibus, IconeTrocar } from './Icones.jsx';
 
@@ -22,6 +24,7 @@ export default function Linha({ linha, sentido: s, ponto }) {
   const b = useBase(), data = useAgora(), foco = useRef(null);
   const x = useTrajeto(linha)?.[s];
   const trilho = linha.modo !== 'onibus';
+  const situacao = useSituacao(trilho);
   const vivo = useAoVivo(trilho ? null : `/linha/${linha.numero}/${s}`);
   const carros = useMemo(() => vivo.dados?.onibus.filter(o => sinal(o.visto).estado !== 'perdido'), [vivo.dados]);
   useCena({ ponto: ponto ?? null, linhas: x ? [{ tipo: 'onibus', forma: x.desenho, cor: linha.cor }] : [], paradas: x ? x.pontos.map(i => ({ lugar: parada(b, i).lugar, cor: linha.cor })) : [] }, [x, ponto]);
@@ -36,7 +39,8 @@ export default function Linha({ linha, sentido: s, ponto }) {
       <header className="linha-topo"><Placa linha={linha} /><h1><small>{trilho && `${veiculo(linha).nome}, ${linha.nome}. `}Sentido</small>{linha.sentidos[s][0]}</h1>
         {linha.sentidos[1 - s] && <a className="redondo" href={`#/linha/${linha.numero}/${1 - s}`} onClick={e => { e.preventDefault(); location.replace(e.currentTarget.href); }} aria-label={`Trocar para o sentido ${linha.sentidos[1 - s][0]}`}><IconeTrocar /></a>}
       </header>
-      <p className="resumo">{resumo(linha.sentidos[s], agoraEmSP(data))}{linha.sentidos[s][2] > 0 && ` Viagem inteira em uns ${linha.sentidos[s][2]} min.`}</p>
+      <Situacao s={situacaoDa(situacao, linha)} />
+      <p className="resumo">{resumo(linha.sentidos[s], agoraEmSP(data))} {circula(linha.sentidos[s])}.{linha.sentidos[s][2] > 0 && ` Viagem inteira em uns ${linha.sentidos[s][2]} min.`}</p>
       {!carros && !trilho && <p className="tabela-aviso">Ônibus na posição prevista pela tabela, não pelo GPS</p>}
       {x && <ol className="paradas">{x.pontos.map((i, k) => {
         const p = parada(b, i), n = depoisDe.get(k);

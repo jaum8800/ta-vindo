@@ -1,14 +1,17 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { buscar, estacoes, limpar, parada, parecidos, useBase } from './dados.js';
+import { buscar, limpar, parada, parecidos, useBase } from './dados.js';
+import { carregarPois, procurarPois } from './poiSearchService.js';
+import { pareceEndereco } from './searchNormalizer.js';
 import { procurar, procurarMais } from './servicos.js';
 import { lembrar, lugares, partida, recentes, SEM_PARTIDA } from './ajustes.js';
+import { distancia } from './tempo.js';
 import { tentar, useLugar } from './lugar.js';
-import { ligacao } from './ligacao.js';
+import { ligacao, previa } from './ligacao.js';
 import { useVoz } from './voz.js';
 import { IconeCasa, IconeFechar, IconeLugar, IconeMicrofone, IconeMira, IconeOnibus, IconePonto, IconeRelogio, IconeTrabalho, IconeUsar, IconeVoltar } from './Icones.jsx';
 
-const DESENHO = { lugar: IconeLugar, estacao: IconeLugar, ponto: IconePonto, linha: IconeOnibus };
+const DESENHO = { lugar: IconeLugar, ponto: IconePonto, linha: IconeOnibus };
 const ALVO = { casa: 'sua casa', trabalho: 'seu trabalho ou faculdade' };
 const PERGUNTA = { partida: 'De onde você vai sair?' };
 
@@ -20,40 +23,47 @@ function Nome({ texto, frase }) {
   return <b>{texto.slice(0, i)}<i>{texto.slice(i, f)}</i>{texto.slice(f)}</b>;
 }
 
-export default function Pesquisa({ salvar }) {
+export default function Pesquisa({ salvar, falar }) {
   const b = useBase();
   const { lugar } = useLugar(), saida = partida.usar();
   const { lista: antes } = recentes.usar();
   const salvos = lugares.usar();
   const [frase, mudar] = useState('');
   const [fora, achar] = useState({ frase: '', lista: [], erro: false });
-  const [trens, guardarTrens] = useState([]);
+  const [pois, guardarPois] = useState(null);
   const campo = useRef(null);
   const voz = useVoz(mudar);
   const q = useDeferredValue(frase.trim());
-  useEffect(() => { campo.current?.focus(); estacoes().then(guardarTrens, () => {}); }, []);
+  useEffect(() => { if (falar && voz.pode) voz.ouvir(); else campo.current?.focus(); carregarPois().then(guardarPois, () => {}); }, []);
 
+  // Lugares que já estão no aparelho: aparecem na hora, mesmo sem internet
+  const locais = useMemo(() => (pois ? procurarPois(pois, q, partida.ler().lugar ?? lugar) : []), [pois, q]);
+  const endereco = pareceEndereco(q);
   useEffect(() => {
     if (q.length < 3) return;
     const corte = new AbortController();
-    // Espera a pessoa parar de digitar, para não pedir a cada letra
-    const x = setTimeout(() => procurar(q, lugar, corte.signal).then(lista => achar({ frase: q, lista, erro: false }), e => { if (e.name !== 'AbortError') achar({ frase: q, lista: [], erro: true }); }), 350);
+    // O serviço de endereços é o reforço: entra logo se for rua ou se nada foi achado aqui, e só depois de uma pausa nos outros casos
+    const espera = endereco || (pois && !locais.length) ? 350 : 1800;
+    const x = setTimeout(() => procurar(q, lugar, corte.signal).then(lista => achar({ frase: q, lista, erro: false }), e => { if (e.name !== 'AbortError') achar({ frase: q, lista: [], erro: true }); }), espera);
     return () => { clearTimeout(x); corte.abort(); };
-  }, [q]);
+  }, [q, !pois]);
 
   const daqui = useMemo(() => {
     if (q.length < 2) return { linhas: [], perto: [] };
-    const r = buscar(b, q, 40), palavras = limpar(q).split(/\s+/);
-    const est = trens.filter(e => palavras.every(p => limpar(`estação ${e[0]}`).includes(p))).slice(0, 3).map(e => ({ tipo: 'estacao', nome: `Estação ${e[0]}`, detalhe: e[3].join(', '), lugar: [e[1] / 1e5, e[2] / 1e5] }));
+    const r = buscar(b, q, 60);
     const pontos = (i => { const p = parada(b, i); return { tipo: 'ponto', nome: p.nome, detalhe: `Ponto de ônibus${p.referencia ? `, ${p.referencia}` : ''}`, codigo: p.codigo, lugar: p.lugar }; });
     const vistos = new Set();
     const achados = (r?.paradas ?? []).map(pontos).filter(p => !vistos.has(p.nome) && vistos.add(p.nome));
     return {
-      linhas: (r?.linhas ?? []).filter(l => l.modo !== 'onibus' || /\d/.test(q) || achados.length + est.length === 0).slice(0, 5).map(l => ({ tipo: 'linha', nome: l.modo === 'onibus' ? l.numero : l.nome, detalhe: l.modo === 'onibus' ? l.nome : `${l.modo === 'trem' ? 'Trem' : 'Metrô'}, ${l.sentidos.map(s => s[0]).join(' e ')}`, numero: l.numero, trilho: l.modo !== 'onibus', sentido: l.sentidos[0] ? 0 : 1 })),
-      perto: [...est, ...achados.slice(0, 5)],
-      quase: achados.length || est.length ? [] : parecidos(b, q).map(pontos)
+      linhas: [
+        // Trem e metrô aparecem nos dois sentidos, com o destino no nome
+        ...(r?.linhas ?? []).filter(l => l.modo !== 'onibus').slice(0, 14).flatMap(l => l.sentidos.map((x, sentido) => ({ tipo: 'linha', nome: `${l.nome} para ${x[0]}`, detalhe: `${l.modo === 'trem' ? 'Trem' : 'Metrô'}, trajeto e estações`, numero: l.numero, trilho: true, sentido }))),
+        ...(r?.linhas ?? []).filter(l => l.modo === 'onibus' && (/\d/.test(q) || achados.length + locais.length === 0)).slice(0, 5).map(l => ({ tipo: 'linha', nome: l.numero, detalhe: l.nome, numero: l.numero, sentido: l.sentidos[0] ? 0 : 1 }))
+      ],
+      perto: achados.slice(0, 5),
+      quase: achados.length || locais.length ? [] : parecidos(b, q).map(pontos)
     };
-  }, [b, q, trens]);
+  }, [b, q, locais]);
   // Busca extra, só quando a pessoa toca no botão ou no "pesquisar" do teclado
   const [mais, buscarMais] = useState({ frase: '', fase: '' });
   const nestaFrase = mais.frase === q ? mais.fase : '';
@@ -63,7 +73,11 @@ export default function Pesquisa({ salvar }) {
   }
   const certo = fora.frase === q;
   const soNumero = /^[0-9n][0-9a-z]{2,3}(-\d*)?$/i.test(q);
-  const lista = q.length < 2 ? null : [...daqui.linhas.filter(l => l.trilho || soNumero), ...(certo ? fora.lista : []), ...daqui.perto, ...daqui.linhas.filter(l => !l.trilho && !soNumero), ...(certo && !fora.lista.length ? daqui.quase : [])];
+  // Da internet, só o que ainda não apareceu aqui
+  const nomes = new Set(locais.map(x => limpar(x.nome)));
+  const deFora = certo ? fora.lista.filter(x => !nomes.has(limpar(x.nome)) || !locais.some(y => limpar(y.nome) === limpar(x.nome) && distancia(x.lugar, y.lugar) < 400)) : [];
+  const trilhos = daqui.linhas.filter(l => l.trilho).slice(0, locais.length ? 6 : 28);
+  const lista = q.length < 2 ? null : [...(soNumero ? daqui.linhas.filter(l => !l.trilho) : []), ...trilhos, ...(endereco ? [...deFora, ...locais] : [...locais, ...deFora]), ...daqui.perto, ...daqui.linhas.filter(l => !l.trilho && !soNumero), ...(certo && !fora.lista.length ? daqui.quase : [])];
   const util = salvar ? lista?.filter(x => x.lugar) : lista;
 
   function abrir(x) {
@@ -79,7 +93,7 @@ export default function Pesquisa({ salvar }) {
       return;
     }
     if (x.tipo !== 'fixo') lembrar({ ...x });
-    location.replace(x.tipo === 'linha' ? `#/linha/${x.numero}/${x.sentido}` : x.tipo === 'ponto' ? `#/ponto/${x.codigo}` : ligacao(x.nome, x.lugar));
+    location.replace(x.tipo === 'linha' ? `#/linha/${x.numero}/${x.sentido}` : x.tipo === 'ponto' ? `#/ponto/${x.codigo}` : x.tipo === 'fixo' ? ligacao(x.nome, x.lugar) : previa(x.nome, x.lugar, x.detalhe));
   }
   const Linha = ({ x, Icone }) => {
     const D = Icone ?? DESENHO[x.tipo] ?? IconeLugar;
@@ -118,8 +132,8 @@ export default function Pesquisa({ salvar }) {
           </>
         )}
         {util && <ul>{util.map((x, k) => <Linha key={`${x.tipo}${x.nome}${k}`} x={x} />)}</ul>}
-        {util && q.length > 2 && !certo && <p className="dica" role="status">Procurando endereços</p>}
-        {certo && fora.erro && nestaFrase !== 'erro' && <p className="dica">O serviço de endereços não respondeu.</p>}
+        {util && q.length > 2 && !certo && (endereco || !locais.length) && <p className="dica" role="status">Procurando endereços</p>}
+        {certo && fora.erro && !locais.length && nestaFrase !== 'erro' && <p className="dica">O serviço de endereços não respondeu.</p>}
         {certo && !fora.erro && util?.length === 0 && <p className="dica">Não achei “{q}”. {nestaFrase === 'fim' ? 'Tente a rua com o bairro, o CEP, ou toque no lugar pelo mapa.' : 'Posso procurar em outro serviço.'}</p>}
         {nestaFrase === 'erro' && <p className="dica" role="status">A outra busca também não respondeu. Confira a internet, ou toque no lugar pelo mapa.</p>}
         {certo && q.length > 2 && !fora.lista.length && nestaFrase !== 'fim' && <button className="botao mais-busca" disabled={nestaFrase === 'procurando'} onClick={procurarEmOutro}>{nestaFrase === 'procurando' ? 'Procurando' : nestaFrase === 'erro' ? 'Tentar de novo' : 'Procurar em mais lugares'}</button>}

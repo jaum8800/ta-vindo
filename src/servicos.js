@@ -1,3 +1,4 @@
+import { porExtenso } from './searchNormalizer.js';
 import { distancia, lerDesenho } from './tempo.js';
 
 // Serviços públicos feitos com dados do OpenStreetMap. São gratuitos e de uso moderado.
@@ -52,17 +53,6 @@ export function lerCoordenadas(texto) {
   return m && Math.abs(m[1]) <= 90 && Math.abs(m[2]) <= 180 ? [Number(m[1]), Number(m[2])] : null;
 }
 
-// O mapa guarda muitos lugares pelo nome completo. "Etec Jaraguá" lá é "Escola Técnica Estadual Jaraguá"
-const SIGLAS = {
-  etec: 'escola técnica estadual', fatec: 'faculdade de tecnologia', ee: 'escola estadual', emef: 'escola municipal de ensino fundamental',
-  emei: 'escola municipal de educação infantil', cei: 'centro de educação infantil', ceu: 'centro educacional unificado',
-  ubs: 'unidade básica de saúde', upa: 'unidade de pronto atendimento', ama: 'assistência médica ambulatorial', ps: 'pronto socorro',
-  hosp: 'hospital', av: 'avenida', r: 'rua', estr: 'estrada', pca: 'praça', pça: 'praça', jd: 'jardim', vl: 'vila', pq: 'parque', term: 'terminal', shop: 'shopping'
-};
-export function porExtenso(texto) {
-  const novo = texto.split(/\s+/).map(p => SIGLAS[p.toLowerCase().replace(/\.$/, '')] ?? p).join(' ');
-  return novo === texto ? null : novo;
-}
 async function noMapa(texto, perto, sinal) {
   const q = new URLSearchParams({ q: texto, limit: '8', bbox: REGIAO });
   if (perto) { q.set('lat', perto[0].toFixed(3)); q.set('lon', perto[1].toFixed(3)); }
@@ -95,7 +85,7 @@ export async function procurar(frase, perto, sinal) {
     texto = [e.logradouro && `${e.logradouro}${cep[3] ? ` ${cep[3]}` : ''}`, e.bairro, e.localidade].filter(Boolean).join(', ');
     extra = `CEP ${cep[1]}-${cep[2]}`;
   }
-  // Procura pelo nome completo e também do jeito que a pessoa escreveu
+  // O mapa guarda muitos lugares pelo nome completo. Procura por ele e também do jeito que a pessoa escreveu
   const respostas = await Promise.allSettled([porExtenso(texto), texto].filter(Boolean).map(t => noMapa(t, perto, sinal)));
   const boas = respostas.filter(r => r.status === 'fulfilled');
   if (!boas.length) throw respostas[0].reason;
@@ -103,7 +93,9 @@ export async function procurar(frase, perto, sinal) {
   return extra ? achados.slice(0, 3).map(x => ({ ...x, detalhe: `${extra}, ${x.detalhe}` })) : achados;
 }
 
-const COMO = { pe: 'pedestrian', carro: 'auto', moto: 'motorcycle' };
+const COMO = { pe: 'pedestrian', carro: 'auto', moto: 'motorcycle', bicicleta: 'bicycle' };
+// Bicicleta: prefere ciclovia e rua calma, e evita ladeira
+const JEITO = { bicicleta: { bicycle: { bicycle_type: 'Hybrid', use_roads: 0.3, use_hills: 0.3 } } };
 const guardados = new Map();
 export function lerCaminho(r) {
   const passos = [], desenho = [];
@@ -124,7 +116,7 @@ export function tracar(modo, de, para) {
   const chave = [modo, ...de, ...para].map(x => (typeof x === 'number' ? x.toFixed(4) : x)).join();
   if (!guardados.has(chave)) {
     const pedido = pedir(`${CAMINHOS}?json=${encodeURIComponent(JSON.stringify({
-      locations: [de, para].map(([lat, lon]) => ({ lat, lon })), costing: COMO[modo], language: 'pt-BR', units: 'kilometers'
+      locations: [de, para].map(([lat, lon]) => ({ lat, lon })), costing: COMO[modo], ...(JEITO[modo] && { costing_options: JEITO[modo] }), language: 'pt-BR', units: 'kilometers'
     }))}`, null, 12000).then(lerCaminho);
     pedido.catch(() => guardados.delete(chave));
     guardados.set(chave, pedido);
@@ -133,13 +125,15 @@ export function tracar(modo, de, para) {
 }
 
 let fila = Promise.resolve();
-/** Caminhada pela rua. Um pedido por vez, com folga, porque o serviço é público. */
-export function caminhar(de, para) {
-  const feito = fila.then(() => tracar('pe', de, para)).catch(() => emLinhaReta(de, para));
-  const chave = ['pe', ...de, ...para].map(x => (typeof x === 'number' ? x.toFixed(4) : x)).join();
-  if (!guardados.has(chave)) fila = feito.then(() => new Promise(r => setTimeout(r, 1050)));
+/** Um pedido por vez, com folga, porque o serviço é público. `parar()` verdadeiro desiste antes de pedir. */
+export function naFila(modo, de, para, parar = () => false) {
+  const feito = fila.then(() => { if (parar()) throw new Error('Desistiu'); return tracar(modo, de, para); });
+  const chave = [modo, ...de, ...para].map(x => (typeof x === 'number' ? x.toFixed(4) : x)).join();
+  if (!guardados.has(chave)) fila = feito.then(() => new Promise(r => setTimeout(r, 1050)), () => {});
   return feito;
 }
+/** Caminhada pela rua. Se o serviço falhar, vale a linha reta. */
+export const caminhar = (de, para) => naFila('pe', de, para).catch(() => emLinhaReta(de, para));
 
 /** Sem internet: linha reta e tempo aproximado, só para quem vai a pé. */
 export function emLinhaReta(de, para) {

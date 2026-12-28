@@ -148,36 +148,86 @@ function montar(b, fim, { veio, andou, acesso, origem, agora }) {
   return { trechos, final, aPe: final + trechos.reduce((s, t) => s + t.anda, 0), total: Math.round(fim.total) };
 }
 
-/**
- * Melhores opções com os transportes que a pessoa deixou ligados.
- * `usar`: { onibus, trem, metro }
- */
-export function planejar(b, origem, destino, agora, { usar, cautela = false, limite = 5 }) {
+/** Calcula aos poucos: cada `yield` é uma chance de a tela respirar. */
+function* calcular(b, origem, destino, agora, { usar, cautela = false, limite = 8 }) {
   const achadas = new Map(), rodadas = cautela ? 3 : 4;
   const guardar = r => {
     const chave = r.trechos.map(t => t.linha.numero).join('>');
     r.nota = r.total + (r.trechos.length - 1) * (cautela ? 12 : 5) + r.aPe * 0.4;
     if (!(achadas.get(chave)?.nota <= r.nota)) achadas.set(chave, r);
   };
-  if (usar.onibus) rotas(b, origem, destino, agora, cautela, 4).forEach(guardar);
+  if (usar.onibus) rotas(b, origem, destino, agora, cautela, 6).forEach(guardar);
+  yield;
   if (usar.trem || usar.metro) {
-    const fora = new Set();
-    // Repete sem a primeira linha da melhor opção, para oferecer caminhos diferentes
-    for (let vez = 0; vez < 3; vez++) {
+    // Repete sem uma linha da melhor opção, para oferecer caminhos diferentes
+    const tentativas = [new Set()], feitas = new Set(['']);
+    for (let vez = 0; vez < 6 && tentativas.length; vez++) {
+      const fora = tentativas.shift();
       const novas = procurar(b, origem, destino, agora, { serve: l => usar[l.modo] && !fora.has(l), cautela, rodadas });
-      if (!novas.length) break;
       novas.forEach(guardar);
+      yield;
+      if (!novas.length) continue;
       const boa = novas.reduce((x, y) => (y.total + y.trechos.length * 5 < x.total + x.trechos.length * 5 ? y : x));
-      fora.add(boa.trechos[0].linha);
+      for (const { linha } of boa.trechos) {
+        const novo = new Set([...fora, linha]), chave = [...novo].map(l => l.i).sort().join();
+        if (!feitas.has(chave)) { feitas.add(chave); tentativas.push(novo); }
+      }
     }
   }
   const todas = [...achadas.values()].sort((x, y) => x.nota - y.nota), vezes = new Map();
   if (!todas.length) return [];
   return todas.filter(r => {
-    if (todas.some(q => q !== r && q.trechos.length < r.trechos.length && q.total <= r.total + 4)) return false;
-    if (r.total > todas[0].total * 1.7 + 10) return false;
+    if (todas.some(q => q !== r && q.trechos.length < r.trechos.length && q.total <= r.total + 2 && q.aPe <= r.aPe + 6)) return false;
+    if (r.total > todas[0].total * 2 + 15) return false;
     const inicio = r.trechos[0].linha.numero;
     vezes.set(inicio, (vezes.get(inicio) ?? 0) + 1);
-    return vezes.get(inicio) <= 2;
+    return vezes.get(inicio) <= 3;
   }).slice(0, limite);
+}
+
+/**
+ * Melhores opções com os transportes que a pessoa deixou ligados.
+ * `usar`: { onibus, trem, metro }
+ */
+export function planejar(...dados) {
+  const c = calcular(...dados);
+  for (;;) { const { done, value } = c.next(); if (done) return value; }
+}
+/** O mesmo, com pausas para o celular não travar. `parar()` verdadeiro abandona a conta. */
+export async function planejarSemTravar(parar, ...dados) {
+  const c = calcular(...dados);
+  for (;;) {
+    await new Promise(r => setTimeout(r, 0));
+    if (parar()) return null;
+    const { done, value } = c.next();
+    if (done) return value;
+  }
+}
+
+/** Se quase todo trem e metrô está fechado agora, diz quando volta: { dia, minutos }. */
+export function aberturaDosTrilhos(b, agora) {
+  const espera = relogioDe(agora), voltas = [];
+  for (const l of b.linhas) {
+    if (l.modo === 'onibus') continue;
+    const s = l.sentidos[0], falta = espera(s, 0, 0);
+    if (falta !== undefined && falta <= 40) continue;
+    for (let h = Math.floor(agora.minutos / 60) + 1; h < 48; h++) {
+      const dia = somarDias(agora.dia, Math.floor(h / 24));
+      if (s[4][h % 24] && rodaNoDia(s[1], dia)) { voltas.push(h); break; }
+    }
+  }
+  if (voltas.length < 8) return null;
+  const h = Math.min(...voltas);
+  return { dia: somarDias(agora.dia, Math.floor(h / 24)), minutos: (h % 24) * 60 };
+}
+
+/** O que cada opção tem de melhor, para comparar rápido. */
+export function destaques(lista) {
+  const menor = f => Math.min(...lista.map(f)), saida = new Map(lista.map(r => [r, []]));
+  if (lista.length < 2) return saida;
+  const marcar = (f, nome) => { const m = menor(f), quem = lista.filter(r => f(r) === m); if (quem.length < lista.length) saida.get(quem[0]).push(nome); };
+  marcar(r => r.total, 'Mais rápida');
+  marcar(r => r.trechos.length, 'Menos troca');
+  marcar(r => r.aPe, 'Anda menos');
+  return saida;
 }

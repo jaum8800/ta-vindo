@@ -4,20 +4,22 @@ import { tentar, useLugar } from './lugar.js';
 import { ajustes, lugares, partida, SEM_PARTIDA } from './ajustes.js';
 import { enquadrar, useCena } from './cena.js';
 import { ehNoite } from './rotas.js';
-import { planejar } from './transporte.js';
+import { aberturaDosTrilhos, destaques, planejarSemTravar } from './transporte.js';
 import { MODOS_PUBLICOS, nomeDaLinha, nomeDoModo, porDentro, seguinte, trocasDe, veiculo } from './veiculo.js';
-import { caminhar, emLinhaReta, tracar } from './servicos.js';
+import { caminhar, emLinhaReta, naFila, tracar } from './servicos.js';
 import { custoDaRota, gratis, reais, TARIFA } from './tarifa.js';
-import { agoraEmSP, distancia, fatiar, relogio } from './tempo.js';
+import { agoraEmSP, circula, distancia, fatiar, relogio, somarDias } from './tempo.js';
 import { useAgora } from './aovivo.js';
 import { iniciar } from './jornada.js';
 import { uber } from './Ajudas.jsx';
 import { metrosOuKm, Placa } from './Chegada.jsx';
 import { coresDaViagem, regiao } from './regiao.js';
+import Situacao from './Situacao.jsx';
+import { graves, situacaoDa, useSituacao } from './situacao.js';
 import { marcasAPe, marcasDaViagem } from './marcas.js';
-import { IconeCarro, IconeFechar, IconeMira, IconeMoto, IconeOnibus, IconePe, IconeSeta, IconeTrocar } from './Icones.jsx';
+import { IconeBicicleta, IconeCarro, IconeFechar, IconeLua, IconeMira, IconeMoto, IconeOnibus, IconePe, IconeSeta, IconeTrocar } from './Icones.jsx';
 
-const MODOS = { onibus: ['Transporte', IconeOnibus], pe: ['A pé', IconePe], carro: ['Carro', IconeCarro], moto: ['Moto', IconeMoto] };
+const MODOS = { onibus: ['Transporte', IconeOnibus], pe: ['A pé', IconePe], bicicleta: ['Bicicleta', IconeBicicleta], moto: ['Moto', IconeMoto], carro: ['Carro', IconeCarro] };
 export const duracao = min => (min < 60 ? `${Math.max(1, Math.round(min))} min` : `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')}`);
 
 /** As caminhadas da rota: até o primeiro ponto, nas trocas e até o destino. */
@@ -45,13 +47,13 @@ function comRuas(r, ps) {
   const trechos = r.trechos.map((t, k) => { if (!ps[k]) return t; total += min(ps[k]) - t.anda; return { ...t, anda: min(ps[k]), ate: ps[k].metros }; });
   const p = ps[trechos.length];
   if (p) total += min(p) - r.final;
-  return { ...r, trechos, total, final: p ? min(p) : r.final, finalMetros: p?.metros };
+  return { ...r, trechos, total, aPe: trechos.reduce((x, t) => x + t.anda, 0) + (p ? min(p) : r.final), final: p ? min(p) : r.final, finalMetros: p?.metros };
 }
 
 const aPe = (min, metros) => `${min} min${metros ? ` (${metrosOuKm(metros)})` : ''}`;
 
 /** Passo a passo da rota, com a troca de ônibus separada e bem marcada. */
-function Passos({ r, cores }) {
+function Passos({ r, cores, situacao }) {
   const b = useBase(), varios = r.trechos.length > 1;
   return (
     <ol className="passos">
@@ -70,8 +72,9 @@ function Passos({ r, cores }) {
             )}
             <div className="passo onibus" style={{ '--cor': cores[k] }}>
               <div className="titulo"><Placa linha={t.linha} cor={cores[k]} ordem={varios ? k + 1 : undefined} /><span>{t.linha.modo === 'onibus' ? '' : 'Sentido '}{t.linha.sentidos[t.sentido][0]}<small>{zona ? `Região ${zona}` : t.linha.modo !== 'onibus' && `${veiculo(t.linha).nome}, ${t.linha.nome}`}</small></span></div>
+              <Situacao s={situacaoDa(situacao, t.linha)} />
               <p><i />Suba em <b>{sobe.nome}</b>{k === 0 && t.espera > 0 && <small>Espere uns {t.espera} min {t.linha.modo === 'onibus' ? 'no ponto' : 'na plataforma'}</small>}</p>
-              <p className="meio">{t.minutos} min {veiculo(t.linha).este}</p>
+              <p className="meio">{t.minutos} min {veiculo(t.linha).este}<small>{circula(t.linha.sentidos[t.sentido])}</small></p>
               <p><i />Desça em <b>{desce.nome}</b></p>
             </div>
           </li>
@@ -82,17 +85,18 @@ function Passos({ r, cores }) {
   );
 }
 
-function Opcao({ r, agora, aberta, abrir, comecar }) {
-  const preco = custoDaRota(r, agora.dia), cores = coresDaViagem(r.trechos.map(t => t.linha));
+function Opcao({ r, agora, aberta, abrir, comecar, fitas, situacao }) {
+  const preco = custoDaRota(r, (r.saida ?? agora).dia), cores = coresDaViagem(r.trechos.map(t => t.linha));
   return (
     <li className={`opcao-rota${aberta ? ' aberta' : ''}`}>
       <button onClick={abrir} aria-expanded={aberta}>
         <strong>{duracao(r.total)}</strong>
         <span className="placas">{r.trechos.map((t, k) => <Fragment key={k}>{k > 0 && <IconeSeta />}<Placa linha={t.linha} cor={cores[k]} /></Fragment>)}<small>{trocasDe(r.trechos.length)}</small></span>
-        <span className="lado">{relogio(agora.minutos + r.total)}<small>{reais(preco)}</small></span>
+        <span className="lado">{relogio((r.saida ?? agora).minutos + r.total)}<small>{reais(preco)}</small></span>
+        <span className="resumo-opcao">{fitas?.map(f => <em key={f}>{f}</em>)}{[...new Set(r.trechos.map(t => situacaoDa(situacao, t.linha)))].map(s => s && <Situacao key={s.numero} s={s} curto />)}<small>{r.saida ? `Saindo às ${relogio(r.saida.minutos)}. ` : ''}{r.aPe} min a pé no total</small></span>
       </button>
       {aberta && comecar && <button className="botao cheio iniciar" onClick={comecar}>Iniciar</button>}
-      {aberta && <Passos r={r} cores={cores} />}
+      {aberta && <Passos r={r} cores={cores} situacao={situacao} />}
     </li>
   );
 }
@@ -104,15 +108,18 @@ export default function Lugar({ nome, lugar: para, modo: pedido }) {
   const lugar = saida.lugar ?? aqui;
   // Só dá para guiar quem está perto do lugar de saída
   const podeIr = !!aqui && (!saida.lugar || distancia(aqui, saida.lugar) < 400);
-  const { cautela, usarOnibus, usarTrem, usarMetro } = ajustes.usar();
+  const { cautelosa: cautela, modo: preferido, usarOnibus, usarTrem, usarMetro } = ajustes.usar();
   const usar = { onibus: usarOnibus, trem: usarTrem, metro: usarMetro };
-  const agora = agoraEmSP(useAgora());
+  const relogioAgora = agoraEmSP(useAgora());
+  // Hora escolhida para sair. Vazio quer dizer agora; se já passou hoje, vale para amanhã
+  const [hora, marcarHora] = useState('');
+  const marcada = hora ? Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3)) : null;
+  const agora = marcada === null ? relogioAgora : { dia: marcada < relogioAgora.minutos ? somarDias(relogioAgora.dia, 1) : relogioAgora.dia, minutos: marcada };
   const rapido = pedido === 'rapido';
-  const [modo, trocar] = useState(pedido in MODOS ? pedido : 'onibus');
-  const [tempos, anotar] = useState({});
+  const [modo, trocar] = useState(pedido in MODOS ? pedido : preferido in MODOS ? preferido : 'onibus');
   const escolheu = useRef(false);
   const [aberta, abrir] = useState(0);
-  const [caminho, guardar] = useState({});
+  const [caminhos, guardar] = useState({}); // { de, pe, bicicleta, moto, carro }
   const [formas, desenhar] = useState([]);
   const noite = ehNoite(agora);
   const de = lugar?.map(x => x.toFixed(3)).join(), minuto = Math.floor(agora.minutos / 2) * 2;
@@ -121,12 +128,32 @@ export default function Lugar({ nome, lugar: para, modo: pedido }) {
   const pergunta = `${de} ${minuto} ${agora.dia} ${noite && cautela} ${usarOnibus} ${usarTrem} ${usarMetro}`;
   useEffect(() => {
     if (!de) return;
-    const x = setTimeout(() => guardarPlano({ pergunta, lista: planejar(b, de.split(',').map(Number), para, { dia: agora.dia, minutos: minuto }, { usar, cautela: noite && cautela, limite: 4 }) }), 30);
-    return () => clearTimeout(x);
+    let vivo = true;
+    const conta = quando => planejarSemTravar(() => !vivo, b, de.split(',').map(Number), para, quando, { usar, cautela: noite && cautela, limite: 8 });
+    (async () => {
+      const quando = { dia: agora.dia, minutos: minuto }, lista = await conta(quando);
+      if (!vivo) return;
+      const temTrilho = lista.some(r => r.trechos.some(t => t.linha.modo !== 'onibus'));
+      const trilhos = usarTrem || usarMetro ? aberturaDosTrilhos(b, quando) : null;
+      // De madrugada quase tudo está parado: mostra também como fica de manhã, para quem está planejando
+      // Às 5h o primeiro trem já passou pelas estações mais distantes do começo da linha
+      const abre = quando.minutos < 240 || !lista.length || (trilhos && !temTrilho) ? { dia: quando.minutos < 300 ? quando.dia : somarDias(quando.dia, 1), minutos: 300 } : null;
+      guardarPlano({ pergunta, lista, abre, trilhos, contando: !!abre });
+      if (!abre) return;
+      const depois = await conta(abre);
+      if (vivo) guardarPlano({ pergunta, abre, trilhos, lista: [...lista, ...depois.slice(0, 6).map(r => ({ ...r, saida: abre }))] });
+    })();
+    return () => { vivo = false; };
   }, [b, pergunta, para[0], para[1]]);
-  useEffect(() => { abrir(0); }, [usarOnibus, usarTrem, usarMetro, de]);
-  const opcoes = de && plano.pergunta ? plano.lista : null, procurando = de && plano.pergunta !== pergunta;
+  const [todas, verTodas] = useState(false);
+  useEffect(() => { abrir(0); verTodas(false); }, [usarOnibus, usarTrem, usarMetro, de, hora]);
+  const opcoes = de && plano.pergunta ? plano.lista : null, procurando = de && (plano.pergunta !== pergunta || plano.contando);
+  const fitas = useMemo(() => destaques((opcoes ?? []).filter(r => !r.saida)), [opcoes]);
+  const fitasDepois = useMemo(() => destaques((opcoes ?? []).filter(r => r.saida)), [opcoes]);
   const crua = opcoes?.[aberta];
+  // A situação das linhas descreve o agora: não vale para rota de outro horário
+  const temTrilhos = !hora && !!opcoes?.some(r => !r.saida && r.trechos.some(t => t.linha.modo !== 'onibus'));
+  const situacao = useSituacao(temTrilhos), paradas = temTrilhos && crua && !crua.saida ? graves(situacao, crua.trechos.map(t => t.linha)) : [];
   // Caminhos a pé da opção aberta, pela rua
   const [andadas, guardarAndadas] = useState({});
   useEffect(() => {
@@ -141,14 +168,25 @@ export default function Lugar({ nome, lugar: para, modo: pedido }) {
   }, [crua, modo]);
   const ps = andadas.de === crua ? andadas.ps : SEM_ANDAR;
   const rota = useMemo(() => crua && comRuas(crua, ps), [crua, ps]);
-  const feito = caminho.modo === modo ? caminho : null;
+  const meus = caminhos.de === de ? caminhos : {}, feito = modo === 'onibus' ? null : meus[modo];
 
+  // Tempo de todos os jeitos de ir, um pedido de cada vez para não pesar no serviço
   useEffect(() => {
-    if (modo === 'onibus' || !de) return;
+    if (!de) return;
     let vivo = true;
-    tracar(modo, lugar, para).then(c => vivo && guardar({ modo, c }), () => vivo && guardar({ modo, erro: true, c: modo === 'pe' ? emLinhaReta(lugar, para) : null }));
+    const chegou = (m, x) => vivo && guardar(c => ({ ...(c.de === de ? c : { de }), [m]: x }));
+    for (const m of ['pe', 'bicicleta', 'moto', 'carro']) {
+      naFila(m, lugar, para, () => !vivo).then(c => chegou(m, { c }), () => chegou(m, { erro: true, c: m === 'pe' ? emLinhaReta(lugar, para) : null }));
+    }
     return () => { vivo = false; };
-  }, [modo, de, para[0], para[1]]);
+  }, [de, para[0], para[1]]);
+  // O escolhido passa na frente da fila
+  useEffect(() => {
+    if (modo === 'onibus' || !de || feito?.c) return;
+    let vivo = true;
+    tracar(modo, lugar, para).then(c => vivo && guardar(x => ({ ...(x.de === de ? x : { de }), [modo]: { c } })), () => {});
+    return () => { vivo = false; };
+  }, [modo, de]);
   useEffect(() => {
     let vivo = true;
     if (modo !== 'onibus') desenhar(feito?.c ? [{ tipo: modo === 'pe' ? 'pe' : 'via', forma: feito.c.desenho }] : []);
@@ -156,28 +194,12 @@ export default function Lugar({ nome, lugar: para, modo: pedido }) {
     else desenhar([]);
     return () => { vivo = false; };
   }, [modo, crua, ps, feito?.c, de]);
-  // Pedido de "mais rápido": compara os quatro jeitos de ir, um de cada vez para não pesar no serviço
-  useEffect(() => {
-    if (!rapido || !opcoes) return;
-    let vivo = true;
-    (async () => {
-      const achados = opcoes?.[0] ? { onibus: opcoes[0].total * 60 } : {};
-      const mostrarMelhor = () => {
-        anotar({ ...achados });
-        const [melhor] = Object.entries(achados).sort((x, y) => x[1] - y[1]);
-        if (melhor && !escolheu.current) trocar(melhor[0]);
-      };
-      for (const m of ['carro', 'moto', 'pe']) {
-        try { achados[m] = (await tracar(m, lugar, para)).segundos; } catch { if (m === 'pe') achados.pe = emLinhaReta(lugar, para).segundos; }
-        if (!vivo) return;
-        mostrarMelhor();
-        await new Promise(r => setTimeout(r, 1100));
-      }
-    })();
-    return () => { vivo = false; };
-  }, [rapido, !opcoes, para[0], para[1]]);
-  const tempoDe = k => (k === 'onibus' ? opcoes?.[0] && (aberta === 0 && rota ? rota : opcoes[0]).total * 60 : caminho.modo === k && caminho.c ? caminho.c.segundos : tempos[k]);
-  const maisRapido = rapido && tempos.pe && Object.keys(MODOS).filter(tempoDe).sort((x, y) => tempoDe(x) - tempoDe(y))[0];
+  const tempoDe = k => (k === 'onibus' ? opcoes?.[0] && !opcoes[0].saida && (aberta === 0 && rota ? rota : opcoes[0]).total * 60 : meus[k]?.c?.segundos);
+  const falhou = k => (k === 'onibus' ? !procurando && !tempoDe(k) : meus[k]?.erro && !meus[k].c);
+  const completo = Object.keys(MODOS).every(k => tempoDe(k) || falhou(k));
+  const maisRapido = completo ? Object.keys(MODOS).filter(tempoDe).sort((x, y) => tempoDe(x) - tempoDe(y))[0] : null;
+  // Quem tocou no mapa pediu o jeito mais rápido
+  useEffect(() => { if (rapido && maisRapido && !escolheu.current) { escolheu.current = true; trocar(maisRapido); } }, [maisRapido]);
   useCena({ linhas: formas }, [formas]);
   const marcas = useMemo(() => (modo === 'onibus' && rota && lugar ? [...marcasDaViagem(b, rota.trechos, coresDaViagem(rota.trechos.map(t => t.linha))), ...marcasAPe(ps)] : []).concat(saida.lugar ? [{ lugar: saida.lugar, abaixo: true, partes: [{ texto: 'Saída' }] }] : []), [modo, rota, !lugar, saida]);
   useCena({ marcas }, [marcas]);
@@ -210,7 +232,8 @@ export default function Lugar({ nome, lugar: para, modo: pedido }) {
     <div className="tela">
       <header className="lugar-topo"><h1>{nome}</h1><a href="#/" className="redondo" aria-label="Fechar"><IconeFechar /></a></header>
       <a className="saindo cartela" href="#/partida"><IconeMira /><span>Saindo de <b>{saida.nome ?? (aqui ? 'onde estou agora' : 'escolha o lugar')}</b></span><em>Trocar</em></a>
-      <div className="modos" role="group" aria-label="Como você vai">{Object.entries(MODOS).map(([k, [n, D]]) => <button key={k} aria-pressed={modo === k} onClick={() => { escolheu.current = true; trocar(k); }}><D />{n}<small>{tempoDe(k) ? duracao(tempoDe(k) / 60) : ''}</small></button>)}</div>
+      <div className="modos" role="group" aria-label="Como você vai">{Object.entries(MODOS).map(([k, [n, D]]) => <button key={k} aria-pressed={modo === k} onClick={() => { escolheu.current = true; trocar(k); ajustes.mudar({ modo: k }); }}><D />{n}<small>{!lugar ? '' : tempoDe(k) ? duracao(tempoDe(k) / 60) : falhou(k) ? 'Sem rota' : '…'}</small></button>)}</div>
+      {ehNoite(agora) && <div className="aviso noite"><IconeLua /><p><b>{agora.minutos < 300 ? 'De madrugada não é seguro.' : 'À noite, tome cuidado.'}</b> {agora.minutos < 300 ? 'Se puder, espere amanhecer. Se for sair, ' : ''}{agora.minutos < 300 ? 'prefira' : 'Prefira'} ruas iluminadas e com movimento, vá acompanhado e guarde o celular enquanto espera.{modo === 'onibus' && !cautela && <> <button className="texto junto" onClick={() => ajustes.mudar({ cautelosa: true })}>Usar rota que anda menos</button></>}</p></div>}
       {!lugar && <div className="aviso"><p>{falta ? 'Escreva de onde você vai sair, ou use a localização do celular.' : 'Procurando onde você está. Se preferir, escreva de onde vai sair.'}</p><div className="dupla"><a className="botao cheio" href="#/partida">Escrever o lugar</a>{falta && <button className="botao" onClick={tentar}>Usar a localização</button>}</div></div>}
       {saida.lugar && !podeIr && <p className="aviso">Este é o caminho saindo de {saida.nome}. Para ser guiado passo a passo, <button className="texto junto" onClick={() => { partida.mudar(SEM_PARTIDA); if (!aqui) tentar(); }}>saia de onde você está</button>.</p>}
       {modo === 'onibus' && lugar && (
@@ -220,16 +243,28 @@ export default function Lugar({ nome, lugar: para, modo: pedido }) {
             return <button key={m} aria-pressed={ligado} disabled={unico} onClick={() => ajustes.mudar({ [chave]: !ligado })}><i aria-hidden="true" />{nomeDoModo(m)}</button>;
           })}</div>
           {procurando && !opcoes?.length && <p className="aviso" role="status">Procurando o melhor caminho</p>}
-          {opcoes?.length > 0 && <ul className="opcoes-rota" aria-busy={procurando}>{opcoes.map((r, k) => <Opcao key={k} r={k === aberta ? rota : r} agora={agora} aberta={k === aberta} abrir={() => abrir(k)} comecar={podeIr ? comecar : null} />)}</ul>}
+          <div className="hora-saida"><label>Sair às<input type="time" value={hora} onChange={e => marcarHora(e.target.value)} aria-label="Hora de sair" /></label>{hora ? <button className="texto" onClick={() => marcarHora('')}>Sair agora</button> : <span>Agora</span>}{hora && agora.dia !== relogioAgora.dia && <span>Amanhã</span>}</div>
+          {plano.trilhos && !procurando && <p className="aviso">Trem e metrô estão fechados {hora ? 'nesse horário' : 'agora'}. Voltam às {relogio(plano.trilhos.minutos)}.{opcoes?.some(r => r.saida) && ' As rotas com eles já estão na lista.'}</p>}
+          {paradas.length > 0 && (
+            <div className="situacao cheia parada" role="alert"><div><b>{paradas.map(s => `Linha ${s.numero} ${s.nome}: ${s.status}`).join('. ')}</b><p>{usarOnibus ? 'Esta rota pode não funcionar agora.' : 'Ligue o ônibus para ver outro caminho.'}</p>
+              <button className="botao" onClick={() => ajustes.mudar({ usarOnibus: true, usarTrem: false, usarMetro: false })}>Ver só ônibus</button></div></div>
+          )}
+          {opcoes?.length > 0 && <ul className="opcoes-rota" aria-busy={!!procurando}>{opcoes.map((r, k) => {
+            const primeiraDepois = r.saida && !opcoes[k - 1]?.saida;
+            if (!todas && !r.saida && k > 3 && k !== aberta) return null;
+            return <Fragment key={k}>{primeiraDepois && <li className="divisa">De manhã, saindo às {relogio(r.saida.minutos)}</li>}<Opcao r={k === aberta ? rota : r} agora={agora} aberta={k === aberta} abrir={() => abrir(k)} comecar={podeIr && !r.saida && !hora ? comecar : null} fitas={(r.saida ? fitasDepois : fitas).get(r)} situacao={r.saida || hora ? null : situacao} /></Fragment>;
+          })}</ul>}
+          {!todas && opcoes?.filter(r => !r.saida).length > 4 && <button className="botao mais-rotas" onClick={() => verTodas(true)}>Ver mais {opcoes.filter(r => !r.saida).length - 4} opções</button>}
+          {opcoes?.length > 0 && opcoes[0].saida && !procurando && <p className="credito">Nenhuma linha faz este caminho {hora ? 'nesse horário' : 'agora'}. Estas são as rotas da próxima abertura.</p>}
           {opcoes?.length === 0 && !procurando && <p className="aviso">Não achei caminho agora com {Object.keys(usar).filter(m => usar[m]).map(m => nomeDoModo(m).toLowerCase()).join(', ')}.{Object.values(usar).includes(false) && ' Ligue os outros transportes aqui em cima.'}{noite && cautela && ' A rota cautelosa está ligada nos Ajustes.'}</p>}
         </>
       )}
       {modo !== 'onibus' && lugar && (
         <div className="resumo-rota">
           {feito?.c ? <><strong>{duracao(segundos / 60)}</strong><span>{metrosOuKm(feito.c.metros)}, chega às {relogio(agora.minutos + segundos / 60)}</span></> : <span>{feito?.erro ? 'O serviço de rotas não respondeu. Tente de novo em instantes.' : 'Calculando o caminho'}</span>}
-          {maisRapido === modo && <small>É o jeito mais rápido agora.</small>}
+          {maisRapido === modo && <small>É o jeito mais rápido.</small>}
           {feito?.c?.reta && <small>Sem internet: distância aproximada, em linha reta.</small>}
-          {feito?.c && modo !== 'pe' && <small>Sem contar o trânsito.</small>}
+          {feito?.c && modo === 'bicicleta' ? <small>Prefere ciclovia, rua calma e menos ladeira. Confira a sinalização no caminho.</small> : feito?.c && modo !== 'pe' && <small>Sem contar o trânsito.</small>}
         </div>
       )}
       {modo !== 'onibus' && podeIr && <button className="botao cheio iniciar" disabled={!segundos} onClick={comecar}>Iniciar</button>}

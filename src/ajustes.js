@@ -2,7 +2,7 @@ import { caixa } from './guardar.js';
 import { CORES } from './cores.js';
 
 export const ajustes = caixa('ta-vindo:ajustes', {
-  tema: 'auto', cor: 'azul', sol: false, mapa: 'padrao', texto: false, cautela: true, fundo: true, pediuAviso: false, usarOnibus: true, usarTrem: true, usarMetro: true
+  tema: 'auto', cor: 'azul', sol: false, mapa: 'padrao', texto: false, cautelosa: false, trilhos: true, modo: 'onibus', fundo: true, pediuAviso: false, usarOnibus: true, usarTrem: true, usarMetro: true
 });
 export const lugares = caixa('ta-vindo:lugares', { casa: null, trabalho: null }); // { nome, lugar: [lat, lon] }
 /** De onde a pessoa quer sair. Sem lugar escolhido, vale a localização do celular. Não fica para a próxima vez. */
