@@ -16,6 +16,7 @@ Aplicativo web para quem pega ônibus na cidade de São Paulo. Mostra quando o �
 - **Meus pontos:** apelido, ordem e linhas favoritas, com os trajetos guardados para usar sem internet
 - **Bilhete Único:** contagem das 3 horas e dos 4 ônibus
 - **Aparência:** seis cores pastel, tema claro, escuro ou preto, sol forte e modo só texto
+- **Troca de ônibus:** onde descer, quanto andar até o próximo e cada linha com a cor da sua região
 - **Tipos de mapa:** Padrão, Satélite e Relevo
 
 O histórico está em [CHANGELOG.md](CHANGELOG.md).

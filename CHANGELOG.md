@@ -1,5 +1,18 @@
 # Histórico de versões
 
+## 1.4.0 (28/12/2026)
+
+### Novo
+- Na troca de ônibus, o aplicativo avisa que é outro ônibus e mostra onde descer
+- Tempo e distância a pé até o ponto do próximo ônibus, e quanto esperar por ele
+- Cada ônibus com a cor da região da sua linha, no caminho, na placa e no mapa
+- Etapas da viagem numeradas (1º e 2º ônibus) durante todo o trajeto
+- Etiquetas no mapa mostrando onde subir, onde trocar e onde descer
+
+### Mudou
+- Quando os dois ônibus são da mesma região, o segundo usa um tom diferente para não confundir
+- O alarme e o aviso na tela falam qual linha pegar depois de descer
+
 ## 1.3.0 (27/12/2026)
 
 ### Novo
