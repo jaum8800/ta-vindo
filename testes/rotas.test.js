@@ -58,3 +58,14 @@ test('comboio, pressa e descida', () => {
   assert.equal(faltamPontos([0, 300, 600, 900, 1200], 350, 900), 2);
 });
 test('busca acha terminal', () => assert.ok(buscar(b, 'terminal lapa').paradas.length));
+
+test('cada ônibus da viagem tem uma cor, mesmo sendo da mesma região', async () => {
+  const { coresDaViagem, letraSobre, regiao } = await import('../src/regiao.js');
+  const verde = { cor: '#509E2F' }, vermelho = { cor: '#DA291C' };
+  assert.deepEqual(coresDaViagem([verde, vermelho]), ['#509E2F', '#DA291C']);
+  const [a, b] = coresDaViagem([verde, verde]);
+  assert.notEqual(a, b);
+  assert.equal(regiao(verde), 'Noroeste');
+  assert.equal(letraSobre('#FFD100'), '#14213a');
+  assert.equal(letraSobre('#002F6C'), '#ffffff');
+});
