@@ -193,12 +193,70 @@ def estacoes():
     juntas = {}
     for p in ler("stops"):
         if p["stop_id"] in linhas_da:
-            chave = p["stop_name"].strip()
+            chave = nome_certo(p["stop_name"])
             e = juntas.setdefault(chave, [chave, round(float(p["stop_lat"]) * 1e5), round(float(p["stop_lon"]) * 1e5), set()])
             e[3] |= linhas_da[p["stop_id"]]
     return [[*e[:3], sorted(e[3])] for e in juntas.values()]
 
 
+NOMES = {1: "Azul", 2: "Verde", 3: "Vermelha", 4: "Amarela", 5: "Lilás", 6: "Laranja", 7: "Rubi", 8: "Diamante",
+         9: "Esmeralda", 10: "Turquesa", 11: "Coral", 12: "Safira", 13: "Jade", 15: "Prata", 17: "Ouro"}
+
+
+def nome_certo(texto):
+    """O GTFS traz os nomes das estações sem alguns acentos e com maiúsculas trocadas."""
+    texto = texto.strip().title()
+    for errado, certo in (("Jundiai", "Jundiaí"), ("Capao", "Capão"), ("Julio", "Júlio"), ("Bras", "Brás"), ("Oratorio", "Oratório"), ("Moóca", "Mooca"),
+                          ("Usp", "USP"), ("Aacd", "AACD"), ("Lobos-", "Lobos -"), ("Cecap", "Cecap"), ("S. N. Sra. De", "Santuário N. Sra. de")):
+        texto = re.sub(rf"\b{re.escape(errado)}(?!\w)", certo, texto)
+    texto = re.sub(r"\b(Da|De|Do|Das|Dos)\b", lambda m: m[0].lower(), texto)
+    texto = re.sub(r"\bIi\b", "II", texto)
+    texto = texto.replace("(Linha", "(linha").replace("(Monotrilho", "(monotrilho")
+    return re.sub(r"\s*-\s*", " - ", texto)
+
+
+def trilhos():
+    """Trem e metrô, no mesmo formato das linhas de ônibus, em um arquivo só."""
+    rotas = [r for r in ler("routes") if r["route_type"] in "12"]
+    onde_esta = {r["route_id"]: i for i, r in enumerate(rotas)}
+    viagens = {v["trip_id"]: v for v in ler("trips") if v["route_id"] in onde_esta}
+    horarios, intervalos, desenhos = defaultdict(list), {v: [0] * 24 for v in viagens}, defaultdict(list)
+    for h in ler("stop_times"):
+        if h["trip_id"] in viagens:
+            horarios[h["trip_id"]].append((int(h["stop_sequence"]), h["stop_id"], segundos(h["arrival_time"])))
+    for f in ler("frequencies"):
+        if f["trip_id"] in viagens:
+            intervalos[f["trip_id"]][int(f["start_time"][:2]) % 24] = int(f["headway_secs"])
+    precisa = {v["shape_id"] for v in viagens.values()}
+    for s in ler("shapes"):
+        if s["shape_id"] in precisa:
+            desenhos[s["shape_id"]].append((int(s["shape_pt_sequence"]), float(s["shape_pt_lat"]), float(s["shape_pt_lon"])))
+    usadas = {p for lista in horarios.values() for _, p, _ in lista}
+    paradas = [p for p in ler("stops") if p["stop_id"] in usadas]
+    indice = {p["stop_id"]: i for i, p in enumerate(paradas)}
+    lugar = np.array([[float(p["stop_lat"]), float(p["stop_lon"])] for p in paradas])
+    linhas, trajetos, passam = [], [], [[] for _ in paradas]
+    for r in rotas:
+        n, letra = re.search(r"0*(\d+)([A-Z]?)$", r["route_short_name"]).groups()
+        # [código, letreiro, nome, modo, cor, sentidos]
+        linhas.append([f"L{n}{letra}", f"L{n}", f"Linha {n} {NOMES[int(n)]}", "trem" if r["route_type"] == "2" else "metro", r["route_color"], [None, None]])
+        trajetos.append([None, None])
+    for viagem, v in viagens.items():
+        n, sentido, lista = onde_esta[v["route_id"]], int(v["direction_id"]), sorted(horarios[viagem])
+        pontos = [indice[p] for _, p, _ in lista]
+        desenho = simplificar(np.array([x[1:] for x in sorted(desenhos[v["shape_id"]])]) * escala)
+        onde, total = distancias(desenho, lugar[pontos] * escala)
+        linhas[n][5][sentido] = [nome_certo(v["trip_headsign"]), v["service_id"], round((lista[-1][2] - lista[0][2]) / 60), round(total), intervalos[viagem], pontos[-1]]
+        for p, m in list(zip(pontos, onde))[:-1]:
+            passam[p] += [n * 2 + sentido, round(m)]
+        trajetos[n][sentido] = [compactar(desenho / escala), pontos, [round(m) for m in onde]]
+    return {
+        "linhas": linhas, "trajetos": trajetos, "codigo": [int(p["stop_id"]) for p in paradas], "nome": [nome_certo(p["stop_name"]) for p in paradas],
+        "lat": np.rint(lugar[:, 0] * 1e5).astype(int).tolist(), "lon": np.rint(lugar[:, 1] * 1e5).astype(int).tolist(), "passam": passam,
+    }
+
+
+gravar(SAIDA / "trilhos.json", trilhos())
 gravar(SAIDA / "ruas.json", mapa_leve())
 gravar(SAIDA / "estacoes.json", estacoes())
 endereco = next(ler("agency"))["agency_url"]
