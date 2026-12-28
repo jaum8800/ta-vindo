@@ -12,7 +12,8 @@ O aplicativo não pode falar direto com a SPTrans, porque a chave ficaria visív
 1. Crie uma conta em <https://dash.cloudflare.com> e um novo Worker chamado `ta-vindo`.
 2. Apague o código de exemplo, cole o conteúdo de `worker.js` e publique.
 3. Nas configurações do Worker, crie um **segredo** com o nome `SPTRANS_TOKEN` e cole a chave nele.
-4. Abra o endereço do Worker. Deve aparecer `{"ok":true,"chave":true}`.
+4. Para contar quantas pessoas estão usando, crie um banco D1 chamado `ta-vindo` e ligue ele ao Worker com o nome `DB`. A tabela é criada sozinha.
+5. Abra o endereço do Worker. Deve aparecer `{"ok":true,"chave":true,"contagem":true}`. Em `/presenca` aparece a contagem.
 
 Nunca coloque a chave no código, no GitHub ou em conversa.
 

@@ -7,7 +7,10 @@ import worker from './worker.js';
 export function ligar(env, porta) {
   return new Promise(pronto => {
     const servidor = createServer(async (pedido, resposta) => {
-      const r = await worker.fetch(new Request(`http://localhost${pedido.url}`, { method: pedido.method, headers: pedido.headers }), env);
+      const partes = [];
+      for await (const x of pedido) partes.push(x);
+      const body = partes.length ? Buffer.concat(partes) : undefined;
+      const r = await worker.fetch(new Request(`http://localhost${pedido.url}`, { method: pedido.method, headers: pedido.headers, body }), env);
       resposta.writeHead(r.status, Object.fromEntries(r.headers));
       resposta.end(await r.text());
     }).listen(porta, () => pronto(servidor));

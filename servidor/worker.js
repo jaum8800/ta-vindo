@@ -62,6 +62,23 @@ async function linha(env, letreiro, sentido) {
   return { hora: hr, onibus: (vs || []).map(carro) };
 }
 
+// Quantos aparelhos estão com o aplicativo aberto. Guarda só um número sorteado e a hora.
+const AGORA = 200_000;      // o aplicativo avisa a cada 90 segundos: vale por pouco mais de dois avisos
+const meiaNoiteSP = agora => { const h = 3 * 3_600_000; return Math.floor((agora - h) / VALE_LINHA) * VALE_LINHA + h; };
+let tabela = null;
+async function presenca(banco, id) {
+  const agora = Date.now();
+  const limpar = () => banco.prepare('DELETE FROM presenca WHERE visto < ?1').bind(meiaNoiteSP(agora) - VALE_LINHA).run();
+  tabela ??= banco.prepare('CREATE TABLE IF NOT EXISTS presenca (id TEXT PRIMARY KEY, visto INTEGER NOT NULL) WITHOUT ROWID').run().then(limpar);
+  try { await tabela; } catch (erro) { tabela = null; throw erro; }
+  if (id) await banco.prepare('INSERT INTO presenca (id, visto) VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET visto = ?2').bind(id, agora).run();
+  return lembrar('presenca', 15_000, async () => {
+    if (Math.random() < 0.02) await limpar();
+    const r = await banco.prepare('SELECT COUNT(*) AS hoje, COALESCE(SUM(visto > ?1), 0) AS agora FROM presenca WHERE visto >= ?2').bind(agora - AGORA, meiaNoiteSP(agora)).first();
+    return { agora: r.agora, hoje: r.hoje };
+  });
+}
+
 export default {
   async fetch(pedido, env) {
     const origem = pedido.headers.get('origin');
@@ -71,9 +88,15 @@ export default {
     const responder = (corpo, status = 200, extra) =>
       new Response(JSON.stringify(corpo), { status, headers: { ...cabecalhos, ...extra } });
 
-    if (pedido.method !== 'GET') return responder({ erro: 'Só leitura' }, 405);
     const { pathname } = new URL(pedido.url);
-    if (pathname === '/') return responder({ ok: true, chave: !!env.SPTRANS_TOKEN });
+    if (pathname === '/presenca') {
+      if (!env.DB) return responder({ erro: 'Contagem desligada' }, 503);
+      const id = pedido.method === 'POST' ? (await pedido.text()).slice(0, 40) : null;
+      if (id !== null && (!cabecalhos['access-control-allow-origin'] || !/^[0-9a-f-]{36}$/.test(id))) return responder({ erro: 'Pedido recusado' }, 400);
+      try { return responder(await presenca(env.DB, id), 200, { 'cache-control': 'no-store' }); } catch { return responder({ erro: 'A contagem falhou' }, 502); }
+    }
+    if (pedido.method !== 'GET') return responder({ erro: 'Só leitura' }, 405);
+    if (pathname === '/') return responder({ ok: true, chave: !!env.SPTRANS_TOKEN, contagem: !!env.DB });
     if (!env.SPTRANS_TOKEN) return responder({ erro: 'Falta configurar a chave da SPTrans' }, 503);
 
     const p = pathname.match(/^\/ponto\/(\d{1,12})$/);
