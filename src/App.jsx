@@ -7,6 +7,7 @@ import { usePontos } from './guardados.js';
 import { acompanhar } from './lugar.js';
 import { jornada } from './jornada.js';
 import { ligacao } from './ligacao.js';
+import { marcarPresenca } from './presenca.js';
 import Folha from './Folha.jsx';
 import Mapa from './Mapa.jsx';
 import Perto from './Perto.jsx';
@@ -14,10 +15,12 @@ import MeusPontos from './MeusPontos.jsx';
 import Ponto from './Ponto.jsx';
 import Linha from './Linha.jsx';
 import Lugar from './Lugar.jsx';
+import Aqui from './Aqui.jsx';
 import Pesquisa from './Pesquisa.jsx';
 import Viagem, { Acompanhar, Embarque } from './Viagem.jsx';
-import Ajustes, { Feedback } from './Ajustes.jsx';
+import Ajustes, { Feedback, Privacidade } from './Ajustes.jsx';
 import Discreto from './Discreto.jsx';
+import Atualizar from './Atualizar.jsx';
 import Permissoes from './Permissoes.jsx';
 import { IconeAjustes, IconeBusca, IconeCasa, IconeMapa, IconeOnibus, IconePonto, IconeTrabalho } from './Icones.jsx';
 
@@ -35,7 +38,7 @@ function Aplicativo() {
   const [altura, mudar] = useState('meio');
   const [fraca] = useState(redeFraca);
 
-  useEffect(() => { acompanhar(); }, []);
+  useEffect(() => { acompanhar(); return marcarPresenca(); }, []);
   const codigos = usePontos().map(p => p.codigo).join();
   useEffect(() => {
     if (!codigos || navigator.connection?.saveData) return;
@@ -61,6 +64,7 @@ function Aplicativo() {
   else if (tela === 'linha' && linha) dentro = <Linha key={a + sentido} linha={linha} sentido={sentido} ponto={ponto} />;
   else if (tela === 'embarque' && linha) dentro = <Embarque key={caminho} linha={linha} sentido={sentido} ponto={ponto} />;
   else if (tela === 'lugar' && ll?.length === 2 && ll.every(Number.isFinite)) dentro = <Lugar key={consulta} nome={busca.get('n')?.slice(0, 120) || 'Lugar no mapa'} lugar={ll} modo={busca.get('modo')} />;
+  else if (tela === 'aqui' && ll?.length === 2 && ll.every(Number.isFinite)) dentro = <Aqui key={consulta} lugar={ll} rua={busca.get('rua')?.slice(0, 120)} />;
   else if (tela === 'acompanhar' && linha && b.porCodigo.has(Number(d))) dentro = <Acompanhar linha={linha} sentido={sentido} desce={b.porCodigo.get(Number(d))} carro={busca.get('carro')?.match(/^\d{1,6}$/)?.[0]} chega={busca.get('chega')?.match(/^\d\d:\d\d$/)?.[0]} ate={busca.get('ate')} />;
   else if (tela === 'pontos') dentro = <MeusPontos />;
   else dentro = <Perto />;
@@ -69,7 +73,7 @@ function Aplicativo() {
   if (tela === 'discreto') return <Discreto />;
   return (
     <div className={`app${semMapa ? ' sem-mapa' : ''}${guiando ? ' guiando' : ''}`}>
-      {!semMapa && <Mapa tocarPonto={i => { location.hash = `/ponto/${b.p.codigo[i]}`; }} tocarVazio={() => { if (guiando) return; if (tela) location.hash = '/'; mudar('baixo'); }} />}
+      {!semMapa && <Mapa tocarPonto={i => { location.hash = `/ponto/${b.p.codigo[i]}`; }} tocarRua={([lat, lon], rua) => { if (!guiando) location.hash = `/aqui?${new URLSearchParams({ ll: `${lat.toFixed(5)},${lon.toFixed(5)}`, ...(rua && { rua }) })}`; }} tocarVazio={() => { if (guiando) return; if (tela) location.hash = '/'; mudar('baixo'); }} />}
       {!guiando && (
         <>
           <div className="busca-topo">
@@ -83,9 +87,11 @@ function Aplicativo() {
       <AnimatePresence>
         {(tela === 'pesquisa' || tela === 'salvar') && <Pesquisa key={`pesquisa${vez.current}`} salvar={tela === 'salvar' ? (a === 'trabalho' ? 'trabalho' : 'casa') : null} />}
         {tela === 'ajustes' && <Ajustes key="ajustes" />}
+        {tela === 'privacidade' && <Privacidade key="privacidade" />}
         {tela === 'feedback' && <Feedback key="feedback" />}
       </AnimatePresence>
       {!guiando && tela !== 'pesquisa' && tela !== 'salvar' && <Rodape tela={tela} modo={modo} />}
+      {!guiando && <Atualizar />}
       <Permissoes />
     </div>
   );
@@ -93,7 +99,7 @@ function Aplicativo() {
 
 function Rodape({ tela, modo }) {
   const item = (para, nome, Icone, sim = tela === para) => <a href={`#/${para}`} aria-current={sim ? 'page' : undefined}><span><Icone /></span>{nome}</a>;
-  return <nav className="rodape">{item('', 'Mapa', IconeMapa, !['pontos', 'ajustes', 'feedback'].includes(tela))}{item('pontos', 'Meus pontos', IconePonto)}{modo && item('viagem', 'Viagem', IconeOnibus)}{item('ajustes', 'Ajustes', IconeAjustes, tela === 'ajustes' || tela === 'feedback')}</nav>;
+  return <nav className="rodape">{item('', 'Mapa', IconeMapa, !['pontos', 'ajustes', 'feedback', 'privacidade'].includes(tela))}{item('pontos', 'Meus pontos', IconePonto)}{modo && item('viagem', 'Viagem', IconeOnibus)}{item('ajustes', 'Ajustes', IconeAjustes, ['ajustes', 'feedback', 'privacidade'].includes(tela))}</nav>;
 }
 
 class Falha extends Component {

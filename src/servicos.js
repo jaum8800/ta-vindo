@@ -2,6 +2,7 @@ import { distancia, lerDesenho } from './tempo.js';
 
 // Serviços públicos feitos com dados do OpenStreetMap. São gratuitos e de uso moderado.
 const LUGARES = 'https://photon.komoot.io/api/';
+const AQUI = 'https://photon.komoot.io/reverse';
 const CEP = 'https://viacep.com.br/ws/';
 const CAMINHOS = 'https://valhalla1.openstreetmap.de/route';
 const REGIAO = '-47.3,-24.1,-45.8,-23.1'; // Grande São Paulo
@@ -28,9 +29,36 @@ export function lerLugares({ features = [] }) {
   });
 }
 
+/** Endereço de um toque no mapa. `rua` é o nome que o próprio mapa mostra ali. */
+export function lerEndereco({ features = [] }, rua) {
+  const achados = features.map(f => f.properties), nomeDe = p => p.street || (p.type === 'street' ? p.name : '');
+  const p = achados.find(x => rua && nomeDe(x) === rua) ?? achados.find(nomeDe) ?? achados[0];
+  if (!p) return rua ? { nome: rua, detalhe: '' } : null;
+  const mesma = !rua || nomeDe(p) === rua;
+  const nome = rua || nomeDe(p) || p.name;
+  const bairro = p.district || p.locality;
+  return {
+    nome: mesma && p.housenumber && p.street ? `${nome}, perto do ${p.housenumber}` : nome,
+    detalhe: [bairro !== nome && bairro, p.city !== nome && p.city, mesma && p.postcode && `CEP ${p.postcode}`].filter(Boolean).join(', ')
+  };
+}
+export async function enderecoDe([lat, lon], rua, sinal) {
+  return lerEndereco(await pedir(`${AQUI}?${new URLSearchParams({ lat: lat.toFixed(5), lon: lon.toFixed(5), limit: '5', radius: '0.2' })}`, sinal), rua);
+}
+/** Aceita coordenadas coladas, como -23.418472,-46.748530. */
+export function lerCoordenadas(texto) {
+  const m = texto.trim().match(/^(-?\d{1,2}\.\d{3,})[\s,;]+(-?\d{1,3}\.\d{3,})$/);
+  return m && Math.abs(m[1]) <= 90 && Math.abs(m[2]) <= 180 ? [Number(m[1]), Number(m[2])] : null;
+}
+
 /** Procura por nome, rua com número, bairro, comércio ou CEP. */
 export async function procurar(frase, perto, sinal) {
   let texto = frase.trim(), extra = '';
+  const ponto = lerCoordenadas(texto);
+  if (ponto) {
+    const e = await enderecoDe(ponto, null, sinal);
+    return [{ tipo: 'lugar', nome: e?.nome ?? 'Lugar no mapa', detalhe: e?.detalhe || texto, lugar: ponto }];
+  }
   const cep = texto.match(/^(\d{5})-?(\d{3})(?:[\s,]+(\d+))?$/);
   if (cep) {
     const e = await pedir(`${CEP}${cep[1]}${cep[2]}/json/`, sinal);

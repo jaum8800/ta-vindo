@@ -1,3 +1,3 @@
 // Endereço do servidor que busca o tempo real (veja servidor/LEIA-ME.md).
-// Vazio: o aplicativo mostra só o horário programado, e avisa isso na tela.
-export const SERVIDOR = import.meta.env.VITE_SERVIDOR ?? '';
+// Sem resposta dele, o aplicativo mostra o horário programado, e avisa isso na tela.
+export const SERVIDOR = import.meta.env.VITE_SERVIDOR ?? 'https://ta-vindo.jvfsousa2006.workers.dev';

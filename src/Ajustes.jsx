@@ -9,8 +9,9 @@ import { Bilhete } from './Ajudas.jsx';
 import { embarcar } from './jornada.js';
 import { liberarSom, pedirAviso, podeAvisar, tocar } from './fundo.js';
 import { reais, TARIFA } from './tarifa.js';
+import { usePresenca } from './presenca.js';
 import Instalar from './Instalar.jsx';
-import { IconeBilhete, IconeCamadas, IconeCarta, IconeCasa, IconeInfo, IconeLua, IconeMapa, IconeMira, IconeRaio, IconeSeta, IconeSino, IconeSol, IconeTrabalho } from './Icones.jsx';
+import { IconeBilhete, IconeCamadas, IconeCarta, IconeCasa, IconeInfo, IconeLua, IconeMapa, IconeMira, IconePessoas, IconeRaio, IconeSeta, IconeSino, IconeSol, IconeTrabalho } from './Icones.jsx';
 
 export const Pagina = ({ titulo, children }) => (
   <motion.div className="pagina" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 40 }}>
@@ -31,6 +32,7 @@ const Escolha = ({ nome, opcoes, valor, mudar }) => <div className="segmentos" r
 export default function Ajustes() {
   const a = ajustes.usar(), l = lugares.usar(), b = useBase(), data = useAgora(), m = ajustes.mudar;
   const { falta, lugar } = useLugar();
+  const gente = usePresenca();
   const [aviso, ver] = useState(podeAvisar() ? Notification.permission : 'sem');
   return (
     <Pagina titulo="Ajustes">
@@ -61,11 +63,13 @@ export default function Ajustes() {
       </Grupo>
       <Grupo nome="Ajuda">
         <Atalho I={IconeCarta} nome="Enviar sugestão ou problema" detalhe="Vai para quem cuida do aplicativo" href="#/feedback" />
+        {gente && <div className="linha-ajuste"><Selo I={IconePessoas} /><span>{gente.agora === 1 ? '1 pessoa usando agora' : `${gente.agora} pessoas usando agora`}<small>{gente.hoje === 1 ? '1 aparelho hoje' : `${gente.hoje} aparelhos hoje`}</small></span></div>}
+        <Atalho I={IconeInfo} nome="Privacidade" detalhe="O que sai do seu aparelho" href="#/privacidade" />
         <Atalho I={IconeInfo} nome="O que mudou" detalhe={`Versão ${__VERSAO__}`} onClick={() => open('https://github.com/jaum8800/ta-vindo/releases', '_blank', 'noopener')} />
         <Atalho I={IconeLua} nome="Tela discreta" detalhe="Preta, com uma linha de texto" href="#/discreto" />
       </Grupo>
       <Instalar />
-      <p className="credito">Linhas da SPTrans, tabela de {b.versao}. Mapa e endereços do OpenStreetMap, servidos por OpenFreeMap, Photon e Valhalla. Aplicativo independente, sem ligação com a SPTrans. Seus pontos e pesquisas ficam no aparelho. O que você digita na busca vai para o serviço de endereços, e o início e o fim da rota vão para o serviço de rotas.</p>
+      <p className="credito">Linhas da SPTrans, tabela de {b.versao}. Mapa e endereços do OpenStreetMap, servidos por OpenFreeMap, Photon e Valhalla. Aplicativo independente, sem ligação com a SPTrans.</p>
     </Pagina>
   );
 }
@@ -86,6 +90,32 @@ export function Feedback() {
       <a className="botao cheio iniciar" aria-disabled={vazio} href={vazio ? undefined : `mailto:jvfsousa2006@gmail.com?${new URLSearchParams({ subject: assunto, body: corpo }).toString().replaceAll('+', '%20')}`}>Enviar por e-mail</a>
       <a className="botao iniciar" aria-disabled={vazio} target="_blank" rel="noreferrer" href={vazio ? undefined : `https://github.com/jaum8800/ta-vindo/issues/new?${new URLSearchParams({ title: assunto, body: corpo })}`}>Enviar pelo GitHub</a>
       <p className="dica">O e-mail abre pronto no seu aplicativo de e-mail. No GitHub a mensagem fica pública.</p>
+    </Pagina>
+  );
+}
+
+export function Privacidade() {
+  return (
+    <Pagina titulo="Privacidade">
+      <div className="texto-corrido">
+        <p>O Tá Vindo é um projeto independente, feito por João Vitor Francisco de Sousa. Não é um aplicativo oficial e não tem ligação com a SPTrans nem com a Prefeitura.</p>
+        <h2>Fica só no seu aparelho</h2>
+        <p>Pontos salvos, casa, trabalho, pesquisas recentes, viagens e ajustes. Não existe cadastro. Para apagar tudo, limpe os dados do site no navegador.</p>
+        <h2>Sai do aparelho</h2>
+        <ul>
+          <li><b>Pesquisa:</b> o texto digitado e sua região aproximada vão para o Photon. Um CEP vai para o ViaCEP. Ao tocar no mapa, o lugar tocado vai para o Photon.</li>
+          <li><b>Caminho:</b> o início e o fim da rota a pé, de carro ou de moto vão para o Valhalla. Se você sai de onde está, isso inclui sua localização.</li>
+          <li><b>Mapa:</b> as imagens da área que você olha vêm do OpenFreeMap e da Amazon.</li>
+          <li><b>Ônibus ao vivo:</b> o código do ponto ou da linha vai para o servidor do aplicativo, na Cloudflare.</li>
+          <li><b>Contagem de uso:</b> o servidor recebe um número sorteado, que muda todo dia, só para contar quantos aparelhos estão usando. Ele não leva nome nem localização e é apagado depois de um ou dois dias.</li>
+        </ul>
+        <p>Como em qualquer site, esses serviços também veem o endereço de internet (IP) de quem acessa.</p>
+        <h2>Horários</h2>
+        <p>Os horários e as posições são estimativas e podem falhar. Não use o alarme como única garantia de descer no ponto certo.</p>
+        <h2>Contato</h2>
+        <p>Dúvidas e pedidos: <a className="texto" href="mailto:jvfsousa2006@gmail.com">jvfsousa2006@gmail.com</a></p>
+        <p className="credito">Atualizado em 27/12/2026.</p>
+      </div>
     </Pagina>
   );
 }

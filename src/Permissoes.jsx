@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { acompanhar, useLugar } from './lugar.js';
 import { ajustes } from './ajustes.js';
@@ -10,6 +10,8 @@ export default function Permissoes() {
   const { falta, lugar } = useLugar();
   const { pediuAviso } = ajustes.usar();
   const [depois, deixar] = useState(null);
+  // Se desligar de novo mais tarde, avisa de novo
+  useEffect(() => { if (lugar) deixar(null); }, [!lugar]);
   const gps = falta && depois !== falta;
   const aviso = !gps && lugar && !pediuAviso && podeAvisar() && Notification.permission === 'default';
   return (

@@ -9,7 +9,7 @@ import { bolinha, colecao, montar, traco } from './estilo-mapa.js';
 import { useLugar } from './lugar.js';
 import { distancia, fatiar, lerDesenho, medir } from './tempo.js';
 import { useBussola } from './bussola.js';
-import { IconeMira } from './Icones.jsx';
+import { IconeLua, IconeMira, IconeSol } from './Icones.jsx';
 
 setWorkerUrl(trabalhador);
 const INICIO = [-23.5505, -46.6333], CINZA = '#94a0ad', ll = ([a, o]) => [o, a];
@@ -26,7 +26,28 @@ async function carregarOnibus(m) {
   for (let k = 0; k < 24; k++) if (!m.hasImage(`bus${k}`)) m.addImage(`bus${k}`, x.getImageData((k % 6) * 128, Math.floor(k / 6) * 128, 128, 128), { pixelRatio: 2 });
 }
 
-export default function Mapa({ tocarPonto, tocarVazio }) {
+/** A rua com nome mais perto do toque, medida em pixels na tela. */
+function ruaPerto(m, p) {
+  let melhor = null;
+  if (!m.getSource('ofm') || m.getZoom() < 12) return null;
+  for (const f of m.querySourceFeatures('ofm', { sourceLayer: 'transportation_name' })) {
+    const nome = f.properties['name:pt'] || f.properties.name, { type, coordinates: c } = f.geometry;
+    if (!nome || !['LineString', 'MultiLineString'].includes(type)) continue;
+    for (const linha of type === 'LineString' ? [c] : c) {
+      let a = m.project(linha[0]);
+      for (let k = 1; k < linha.length; k++) {
+        const b = m.project(linha[k]), x = b.x - a.x, y = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1)));
+        const px = Math.hypot(p.x - a.x - t * x, p.y - a.y - t * y);
+        if (px < 40 && (!melhor || px < melhor.px)) melhor = { nome, px };
+        a = b;
+      }
+    }
+  }
+  return melhor;
+}
+
+export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
   const b = useBase();
   const caixa = useRef(null), mapa = useRef(null), voce = useRef(null), alfinete = useRef(null);
   const toques = useRef({});
@@ -38,7 +59,7 @@ export default function Mapa({ tocarPonto, tocarVazio }) {
   const bussola = useBussola();
   const { mapa: tipo, relevo, cor, tema, sol } = ajustes.usar();
   const [escuro, mudarEscuro] = useState(estaEscuro);
-  useEffect(() => { toques.current = { tocarPonto, tocarVazio }; });
+  useEffect(() => { toques.current = { tocarPonto, tocarVazio, tocarRua }; });
   useEffect(() => { const ver = () => mudarEscuro(estaEscuro()); ver(); return aoMudarSistema(ver); }, [tema, sol]);
 
   // Cria uma vez só: o mapa fica embaixo de todas as telas
@@ -55,8 +76,24 @@ export default function Mapa({ tocarPonto, tocarVazio }) {
     const tudo = () => { carregarOnibus(m).then(() => pintar(['onibus']), () => {}); pintar(Object.keys(cena)); };
     m.once('load', () => caixa.current?.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'));
     m.on('style.load', tudo);
+    // Tocar numa rua ou segurar em qualquer lugar: mostra o endereço
+    let segurou = 0, espera, onde;
+    const escolher = (p, l) => { if (!cena.nav) toques.current.tocarRua?.([l.lat, l.lng], ruaPerto(m, p)?.nome); };
+    const largar = () => clearTimeout(espera);
+    m.on('touchstart', e => {
+      largar();
+      if (e.points.length > 1) return;
+      onde = e.point;
+      const l = e.lngLat;
+      espera = setTimeout(() => { segurou = Date.now(); navigator.vibrate?.(15); escolher(onde, l); }, 550);
+    });
+    m.on('touchmove', e => { if (onde && Math.hypot(e.point.x - onde.x, e.point.y - onde.y) > 10) largar(); });
+    for (const x of ['touchend', 'touchcancel', 'dragstart', 'zoomstart']) m.on(x, largar);
+    m.on('contextmenu', e => { e.originalEvent.preventDefault(); largar(); if (Date.now() - segurou > 1500) { segurou = Date.now(); escolher(e.point, e.lngLat); } });
     m.on('click', e => {
+      if (Date.now() - segurou < 900) return;
       const p = e.point, f = m.queryRenderedFeatures([[p.x - 14, p.y - 14], [p.x + 14, p.y + 14]], { layers: ['pontos'] });
+      if (!f.length && !cena.nav && m.getZoom() >= 13.5 && ruaPerto(m, p)?.px < 14) return escolher(p, e.lngLat);
       if (!f.length || cena.nav) return toques.current.tocarVazio?.();
       const d = x => { const q = m.project(x.geometry.coordinates); return Math.hypot(q.x - p.x, q.y - p.y); };
       toques.current.tocarPonto(f.sort((x, y) => d(x) - d(y))[0].properties.i);
@@ -153,15 +190,24 @@ export default function Mapa({ tocarPonto, tocarVazio }) {
   const antes = useRef(null);
   function seguir(rapido) {
     const m = mapa.current;
-    if (!m || !lugar) return;
+    if (!m || !(lugar ?? cena.nav?.lugar)) return;
     if (cena.nav) {
       m.easeTo({ center: ll(cena.nav.lugar ?? lugar), bearing: direcao ?? m.getBearing(), pitch: 60, zoom: cena.nav.zoom ?? 17.3, offset: meio(), duration: rapido ? 700 : 1000, easing: t => t });
     } else m.easeTo({ center: ll(lugar), zoom: Math.max(16, m.getZoom()), bearing: 0, pitch: 0, offset: meio(), duration: 600 });
   }
   useEffect(() => {
     const m = mapa.current;
-    if (!m || !lugar) return;
+    if (!m) return;
     const onde = cena.nav?.lugar ?? lugar;
+    if (!onde) {
+      // Localização desligada: tira a bolinha e, quando ligar de novo, volta a centralizar
+      voce.current?.remove();
+      voce.current = antes.current = null;
+      jaFoi.current = false;
+      seguindo.current = true;
+      soltar(false);
+      return;
+    }
     if (!voce.current) {
       const e = document.createElement('div');
       e.innerHTML = '<i class="cone"></i><i class="bola"></i><svg class="seta" viewBox="0 0 48 48"><path class="s1" d="M24 3 43 43 24 34 5 43Z"/><path class="s2" d="M24 3 24 34 5 43Z"/></svg>';
@@ -183,7 +229,7 @@ export default function Mapa({ tocarPonto, tocarVazio }) {
     };
     if (distancia(de, onde) > 400) antes.current = onde;
     quadro = requestAnimationFrame(passo);
-    if (seguindo.current && (cena.nav || (!jaFoi.current && cena.ponto === null && !cena.linhas.length))) seguir();
+    if (seguindo.current && (cena.nav || (!jaFoi.current && cena.ponto === null && !cena.destino && !cena.linhas.length))) seguir();
     jaFoi.current = true;
     return () => cancelAnimationFrame(quadro);
   }, [lugar, direcao]);
@@ -193,6 +239,7 @@ export default function Mapa({ tocarPonto, tocarVazio }) {
     <div className="fundo">
       <div className="mapa" ref={caixa} role="region" aria-label="Mapa" />
       {falhou && <p className="sem-gl">Este aparelho não conseguiu abrir o mapa. As listas continuam funcionando.</p>}
+      <button className="redondo tema" onClick={() => ajustes.mudar({ tema: escuro ? 'claro' : 'escuro', sol: false })} aria-label={escuro ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}>{escuro ? <IconeSol /> : <IconeLua />}</button>
       <button className={`redondo mira${solto ? ' solto' : ''}`} onClick={() => { seguindo.current = true; soltar(false); seguir(true); toques.current.tocarMira?.(); }} aria-label="Ir para onde eu estou"><IconeMira /></button>
     </div>
   );

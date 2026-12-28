@@ -34,6 +34,7 @@ export const IconeBilhete = () => <Icone><rect x="3" y="6" width="18" height="12
 export const IconeInfo = () => <Icone><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></Icone>;
 export const IconeRaio = () => <Icone><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></Icone>;
 export const IconeLua = () => <Icone><path d="M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z" /></Icone>;
+export const IconePessoas = () => <Icone><circle cx="9" cy="8" r="3.5" /><path d="M3 20a6 6 0 0 1 12 0M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500a6 6 0 0 1 3 5.500" /></Icone>;
 export const IconeCompartilhar = () => <Icone><circle cx="6" cy="12" r="2.5" /><circle cx="17" cy="6" r="2.5" /><circle cx="17" cy="18" r="2.5" /><path d="m8.3 10.8 6.4-3.500M8.3 13.200l6.4 3.5" /></Icone>;
 const GIRO = { 9: 45, 10: 90, 11: 135, 12: 180, 13: 180, 14: -135, 15: -90, 16: -45, 18: 45, 19: -45, 20: 45, 21: -45, 23: 45, 24: -45 };
 /** Seta da próxima curva, pelos códigos do Valhalla. */

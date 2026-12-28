@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { parada, trajeto, useBase } from './dados.js';
 import { useLugar } from './lugar.js';
 import { ajustes, corAtual, lugares } from './ajustes.js';
@@ -51,7 +51,10 @@ export default function Lugar({ nome, lugar: para, modo: pedido }) {
   const { lugar, falta } = useLugar();
   const { cautela } = ajustes.usar();
   const agora = agoraEmSP(useAgora());
+  const rapido = pedido === 'rapido';
   const [modo, trocar] = useState(pedido in MODOS ? pedido : 'onibus');
+  const [tempos, anotar] = useState({});
+  const escolheu = useRef(false);
   const [aberta, abrir] = useState(0);
   const [caminho, guardar] = useState({});
   const [formas, desenhar] = useState([]);
@@ -74,6 +77,28 @@ export default function Lugar({ nome, lugar: para, modo: pedido }) {
     else desenhar([]);
     return () => { vivo = false; };
   }, [modo, rota, feito?.c, de]);
+  // Pedido de "mais rápido": compara os quatro jeitos de ir, um de cada vez para não pesar no serviço
+  useEffect(() => {
+    if (!rapido || !de) return;
+    let vivo = true;
+    (async () => {
+      const achados = opcoes?.[0] ? { onibus: opcoes[0].total * 60 } : {};
+      const mostrarMelhor = () => {
+        anotar({ ...achados });
+        const [melhor] = Object.entries(achados).sort((x, y) => x[1] - y[1]);
+        if (melhor && !escolheu.current) trocar(melhor[0]);
+      };
+      for (const m of ['carro', 'moto', 'pe']) {
+        try { achados[m] = (await tracar(m, lugar, para)).segundos; } catch { if (m === 'pe') achados.pe = emLinhaReta(lugar, para).segundos; }
+        if (!vivo) return;
+        mostrarMelhor();
+        await new Promise(r => setTimeout(r, 1100));
+      }
+    })();
+    return () => { vivo = false; };
+  }, [rapido, !de, para[0], para[1]]);
+  const tempoDe = k => (k === 'onibus' ? opcoes?.[0] && opcoes[0].total * 60 : caminho.modo === k && caminho.c ? caminho.c.segundos : tempos[k]);
+  const maisRapido = rapido && tempos.pe && Object.keys(MODOS).filter(tempoDe).sort((x, y) => tempoDe(x) - tempoDe(y))[0];
   useCena({ linhas: formas }, [formas]);
   const { cor } = ajustes.usar();
   useCena({ destino: { nome, lugar: para } }, [nome, para[0], para[1], cor]);
@@ -95,7 +120,7 @@ export default function Lugar({ nome, lugar: para, modo: pedido }) {
   return (
     <div className="tela">
       <header className="lugar-topo"><h1>{nome}</h1><a href="#/" className="redondo" aria-label="Fechar"><IconeFechar /></a></header>
-      <div className="modos" role="group" aria-label="Como você vai">{Object.entries(MODOS).map(([k, [n, D]]) => <button key={k} aria-pressed={modo === k} onClick={() => trocar(k)}><D />{n}</button>)}</div>
+      <div className="modos" role="group" aria-label="Como você vai">{Object.entries(MODOS).map(([k, [n, D]]) => <button key={k} aria-pressed={modo === k} onClick={() => { escolheu.current = true; trocar(k); }}><D />{n}<small>{tempoDe(k) ? duracao(tempoDe(k) / 60) : ''}</small></button>)}</div>
       {!lugar && <p className="aviso">{falta ? 'Ligue a localização para calcular o caminho.' : 'Procurando onde você está.'}</p>}
       {modo === 'onibus' && lugar && (
         <>
@@ -106,6 +131,7 @@ export default function Lugar({ nome, lugar: para, modo: pedido }) {
       {modo !== 'onibus' && lugar && (
         <div className="resumo-rota">
           {feito?.c ? <><strong>{duracao(segundos / 60)}</strong><span>{metrosOuKm(feito.c.metros)}, chega às {relogio(agora.minutos + segundos / 60)}</span></> : <span>{feito?.erro ? 'O serviço de rotas não respondeu. Tente de novo em instantes.' : 'Calculando o caminho'}</span>}
+          {maisRapido === modo && <small>É o jeito mais rápido agora.</small>}
           {feito?.c?.reta && <small>Sem internet: distância aproximada, em linha reta.</small>}
           {feito?.c && modo !== 'pe' && <small>Sem contar o trânsito.</small>}
         </div>
