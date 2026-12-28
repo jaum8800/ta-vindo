@@ -16,6 +16,8 @@ Aplicativo web para quem pega ônibus na cidade de São Paulo. Mostra quando o �
 - **Meus pontos:** apelido, ordem e linhas favoritas, com os trajetos guardados para usar sem internet
 - **Bilhete Único:** contagem das 3 horas e dos 4 ônibus
 - **Aparência:** seis cores pastel, tema claro, escuro ou preto, sol forte e modo só texto
+- **Saída:** de onde a pessoa está ou de outro lugar que ela escolher
+- **Ônibus, trem e metrô:** rotas com até 4 embarques, escolhendo o que usar
 - **Troca de ônibus:** onde descer, quanto andar até o próximo e cada linha com a cor da sua região
 - **Tipos de mapa:** Padrão, Satélite e Relevo
 
@@ -24,7 +26,7 @@ O histórico está em [CHANGELOG.md](CHANGELOG.md).
 ## Limites
 
 - Só linhas municipais (SPTrans). Não tem linha intermunicipal, e metrô e trem aparecem só como estação mais próxima.
-- As rotas usam a tabela, sem contar o trânsito, e vão até dois ônibus.
+- As rotas usam a tabela, sem contar o trânsito, e vão até 4 embarques. Trem e metrô usam o intervalo da tabela da SPTrans, sem tempo real nem aviso de falha.
 - O trânsito é uma estimativa feita com a previsão da SPTrans, não uma medição da rua.
 - Um site não consegue acender a tela do celular. Com a tela apagada, o alarme conta pelo tempo previsto e depende de o sistema não fechar o navegador. No iPhone toca, mas não vibra.
 - O ônibus marcado como "previsto" está onde a tabela diz que ele deveria estar. Não é o GPS dele.
@@ -68,7 +70,7 @@ Depois, aumente a versão em `package.json`, para os celulares baixarem os dados
 
 ## Fontes
 
-Linhas, pontos e previsões: [SPTrans](https://www.sptrans.com.br/desenvolvedores/). Mapa: [OpenStreetMap](https://www.openstreetmap.org/copyright), servido pelo [OpenFreeMap](https://openfreemap.org). Relevo: Mapzen Terrain Tiles. Fotos aéreas de 2020: Prefeitura de São Paulo, [GeoSampa](https://geosampa.prefeitura.sp.gov.br). Satélite em volta: [EOxCloudless](https://cloudless.eox.at) 2016, da EOX (contém dados modificados do Copernicus Sentinel 2016 e 2017), CC BY 4.0. Endereços: [Photon](https://photon.komoot.io) e [ViaCEP](https://viacep.com.br). Caminhos: [Valhalla](https://valhalla1.openstreetmap.de), em servidor público com uso limitado. Fonte Archivo, licença OFL. Aplicativo independente, sem ligação com a SPTrans.
+Linhas, pontos e previsões: [SPTrans](https://www.sptrans.com.br/desenvolvedores/). Mapa: [OpenStreetMap](https://www.openstreetmap.org/copyright), servido pelo [OpenFreeMap](https://openfreemap.org). Relevo: Mapzen Terrain Tiles. Fotos aéreas de 2020: Prefeitura de São Paulo, [GeoSampa](https://geosampa.prefeitura.sp.gov.br). Satélite em volta: [EOxCloudless](https://cloudless.eox.at) 2016, da EOX (contém dados modificados do Copernicus Sentinel 2016 e 2017), CC BY 4.0. Endereços: [Photon](https://photon.komoot.io), [Nominatim](https://nominatim.org) e [ViaCEP](https://viacep.com.br). Caminhos: [Valhalla](https://valhalla1.openstreetmap.de), em servidor público com uso limitado. Fonte Archivo, licença OFL. Aplicativo independente, sem ligação com a SPTrans.
 
 ## Autor
 

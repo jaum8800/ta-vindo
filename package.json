@@ -1,6 +1,7 @@
 {
   "name": "ta-vindo",
   "version": "1.4.0",
+  "edicao": 3,
   "private": true,
   "type": "module",
   "scripts": {

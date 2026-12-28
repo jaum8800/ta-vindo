@@ -3,11 +3,28 @@
 ## 1.4.0 (28/12/2026)
 
 ### Novo
+- Rotas com trem e metrô, sozinhos ou junto com ônibus, com até 4 embarques
+- Botões para escolher o que usar na rota: ônibus, trem e metrô
+- Trajeto e estações das linhas de trem e metrô, pesquisando por "Linha 7", "Rubi" ou "metrô"
+- Preço com a integração entre ônibus e trilhos
+- Escolha de onde sair: um endereço escrito, um lugar tocado no mapa, Casa, Trabalho ou onde você está
+- Ver os ônibus perto de qualquer lugar, sem ligar a localização
 - Na troca de ônibus, o aplicativo avisa que é outro ônibus e mostra onde descer
 - Tempo e distância a pé até o ponto do próximo ônibus, e quanto esperar por ele
 - Cada ônibus com a cor da região da sua linha, no caminho, na placa e no mapa
 - Etapas da viagem numeradas (1º e 2º ônibus) durante todo o trajeto
 - Etiquetas no mapa mostrando onde subir, onde trocar e onde descer
+
+### Corrigido
+- A localização é pedida logo ao abrir, com um botão para permitir
+- O aplicativo não diz mais que o GPS está desligado quando ele só está demorando
+- A pesquisa acha lugares pela sigla, como Etec, Fatec, UBS e EMEF
+- Quando a localização não funciona, a tela mostra o que fazer no Android, no iPhone, no aplicativo instalado e em links abertos dentro de redes sociais
+- A posição aparece mais rápido, primeiro pela rede e depois pelo GPS
+- A pesquisa tenta de novo quando a internet falha e tem um botão para procurar em outro serviço
+- O caminho a pé segue as ruas, da saída até o ponto, nas trocas e do último ponto até o destino
+- O tempo e a distância a pé aparecem no mapa e no passo a passo
+- As correções também avisam para atualizar, mesmo sem mudar o número da versão
 
 ### Mudou
 - Quando os dois ônibus são da mesma região, o segundo usa um tom diferente para não confundir
