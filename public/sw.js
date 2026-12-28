@@ -42,7 +42,7 @@ self.addEventListener('notificationclose', e => {
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method === 'GET' && (url.host === 'tiles.openfreemap.org' || url.pathname.startsWith('/elevation-tiles-prod/'))) return e.respondWith(doMapa(e.request));
+  if (e.request.method === 'GET' && (['tiles.openfreemap.org', 'raster.geosampa.prefeitura.sp.gov.br', 'tiles.maps.eox.at'].includes(url.host) || url.pathname.startsWith('/elevation-tiles-prod/'))) return e.respondWith(doMapa(e.request));
   if (e.request.method !== 'GET' || url.origin !== location.origin || !url.href.startsWith(self.registration.scope)) return;
   if (url.pathname.endsWith('/versao.json')) return; // sempre da internet
   const guardar = r => {
