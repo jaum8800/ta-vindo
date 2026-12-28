@@ -44,6 +44,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method === 'GET' && (url.host === 'tiles.openfreemap.org' || url.pathname.startsWith('/elevation-tiles-prod/'))) return e.respondWith(doMapa(e.request));
   if (e.request.method !== 'GET' || url.origin !== location.origin || !url.href.startsWith(self.registration.scope)) return;
+  if (url.pathname.endsWith('/versao.json')) return; // sempre da internet
   const guardar = r => {
     if (r.ok) { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(e.request, copia)); }
     return r;
