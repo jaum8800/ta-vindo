@@ -64,6 +64,62 @@ async function linha(env, letreiro, sentido) {
   return { hora: hr, onibus: (vs || []).map(carro) };
 }
 
+// Situação das linhas de trem e metrô. A página da CPTM reúne todas as operadoras e traz os dados em JSON.
+const CPTM = 'https://www.cptm.sp.gov.br/cptm';
+const VALE_TRILHOS = 120_000;
+const VELHO = 45 * 60_000;  // depois disso a informação já não descreve o agora
+const NOMES = { 1: 'Azul', 2: 'Verde', 3: 'Vermelha', 4: 'Amarela', 5: 'Lilás', 6: 'Laranja', 7: 'Rubi', 8: 'Diamante', 9: 'Esmeralda', 10: 'Turquesa', 11: 'Coral', 12: 'Safira', 13: 'Jade', 15: 'Prata', 17: 'Ouro' };
+
+function nivelDe(status) {
+  const t = status.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/normal/.test(t)) return 'normal';
+  if (/encerrad|fechad/.test(t)) return 'encerrada';
+  if (/parcial|paralis|interromp|suspens|parad/.test(t)) return 'grave';
+  return 'atencao'; // velocidade reduzida, maiores intervalos e qualquer aviso novo
+}
+const limpo = t => String(t ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Tira as linhas do HTML. Primeiro pelo bloco de dados; se ele mudar de lugar, procura os objetos soltos. */
+function lerTrilhos(html, agora = Date.now()) {
+  let achadas = [], quando = {}, geral = null;
+  const bloco = html.match(/<script[^>]*id=["']dados-linhas["'][^>]*>([\s\S]*?)<\/script>/i);
+  try {
+    const d = JSON.parse(bloco[1]);
+    geral = d.lastQuery ?? null;
+    quando = d.lastQueries ?? {};
+    for (const [grupo, lista] of Object.entries(d)) if (Array.isArray(lista)) achadas.push(...lista.map(l => ({ ...l, grupo })));
+  } catch {
+    achadas = [...html.matchAll(/\{[^{}]*"id"\s*:\s*\d+[^{}]*"status"\s*:[^{}]*\}/g)].flatMap(m => { try { return [JSON.parse(m[0])]; } catch { return []; } });
+    geral = html.match(/"lastQuery"\s*:\s*"([^"]+)"/)?.[1] ?? null;
+  }
+  const linhas = new Map();
+  for (const l of achadas) {
+    const numero = Number(l.id), status = limpo(l.status);
+    if (!NOMES[numero] || !status) continue;
+    const atualizado = quando[l.grupo] ?? geral, hora = Date.parse(atualizado);
+    linhas.set(numero, {
+      numero, nome: NOMES[numero], operadora: limpo(l.company).replace(/^Metro$/, 'Metrô'), status, nivel: nivelDe(status),
+      descricao: limpo(l.description), atualizado, defasado: !(agora - hora < VELHO)
+    });
+  }
+  if (!linhas.size) throw new Error('A página da CPTM mudou de formato');
+  const lista = [...linhas.values()].sort((a, b) => a.numero - b.numero);
+  return { disponivel: true, atualizado: geral, consultado: new Date(agora).toISOString(), defasado: lista.every(l => l.defasado), linhas: lista };
+}
+
+async function trilhos(env) {
+  try {
+    const r = await fetch(env.CPTM_URL || CPTM, { headers: { accept: 'text/html' }, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error(`A CPTM respondeu ${r.status}`);
+    return lerTrilhos(await r.text());
+  } catch (erro) {
+    const nada = { disponivel: false, atualizado: null, consultado: new Date().toISOString(), defasado: true, linhas: [], mensagem: 'Situação das linhas indisponível no momento', motivo: erro.name === 'TimeoutError' ? 'A CPTM demorou para responder' : erro.message.slice(0, 80) };
+    // Erro fica guardado só por 20 segundos, para tentar de novo logo sem insistir com o site
+    memoria.set('trilhos', { ate: Date.now() + 20_000, valor: Promise.resolve(nada) });
+    return nada;
+  }
+}
+
 // Quantos aparelhos estão com o aplicativo aberto. Guarda só um número sorteado e a hora.
 const AGORA = 200_000;      // o aplicativo avisa a cada 90 segundos: vale por pouco mais de dois avisos
 const meiaNoiteSP = agora => { const h = 3 * 3_600_000; return Math.floor((agora - h) / VALE_LINHA) * VALE_LINHA + h; };
@@ -99,6 +155,10 @@ export default {
     }
     if (pedido.method !== 'GET') return responder({ erro: 'Só leitura' }, 405);
     if (pathname === '/') return responder({ ok: true, chave: !!env.SPTRANS_TOKEN, contagem: !!env.DB });
+    if (pathname === '/api/trilhos/status') {
+      const dados = await lembrar('trilhos', VALE_TRILHOS, () => trilhos(env));
+      return responder(dados, 200, { 'cache-control': dados.disponivel ? 'public, max-age=120' : 'no-store' });
+    }
     if (!env.SPTRANS_TOKEN) return responder({ erro: 'Falta configurar a chave da SPTrans' }, 503);
 
     const p = pathname.match(/^\/ponto\/(\d{1,12})$/);
