@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 1.2.2 (27/12/2026)
+
+### Corrigido
+- O endereço do toque no mapa não mostra mais o CEP, porque ele podia vir errado
+- Uma versão nova chega mais rápido ao celular
+
 ## 1.2.1 (27/12/2026)
 
 ### Novo
