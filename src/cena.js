@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 
 // O que o mapa mostra agora. As telas escrevem aqui e o mapa desenha.
-const VAZIA = { ponto: null, linhas: [], paradas: [], onibus: [], destino: null, enquadrar: null, nav: null, base: 0 };
+// `base` é a altura coberta pela camada de baixo; o palpite vale até ela ser medida.
+const VAZIA = { ponto: null, linhas: [], paradas: [], onibus: [], destino: null, enquadrar: null, nav: null, base: innerHeight * 0.46 };
 export const cena = { ...VAZIA };
 const ouvintes = new Set();
 export const assinar = f => (ouvintes.add(f), () => ouvintes.delete(f));
