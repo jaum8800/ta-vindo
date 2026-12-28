@@ -70,7 +70,7 @@ test('cada ônibus da viagem tem uma cor, mesmo sendo da mesma região', async (
   assert.equal(letraSobre('#002F6C'), '#ffffff');
 });
 
-const { planejar, relogioDe } = await import('../src/transporte.js');
+const { aberturaDosTrilhos, planejar, relogioDe } = await import('../src/transporte.js');
 const { custoDaRota } = await import('../src/tarifa.js');
 const { programados } = await import('../src/tempo.js');
 const perus = [-23.4085, -46.7485], se = [-23.5503, -46.6331], tudo = { onibus: true, trem: true, metro: true };
@@ -97,4 +97,15 @@ test('a conta rápida de espera dá o mesmo que a tabela', () => {
     const certo = programados(s, s[3] * 0.37, agora, 1)[0];
     assert.equal(espera(s, s[3] * 0.37, 0), certo === undefined ? undefined : certo + 0, l.numero);
   }
+});
+test('de madrugada diz quando o trem abre, e de dia não', () => {
+  assert.deepEqual(aberturaDosTrilhos(b, { dia: '2026-12-28', minutos: 66 }), { dia: '2026-12-28', minutos: 240 });
+  assert.equal(aberturaDosTrilhos(b, manha), null);
+  assert.equal(aberturaDosTrilhos(b, { dia: '2026-12-29', minutos: 20 * 60 }), null);
+});
+test('oferece várias opções, cada uma diferente', () => {
+  const l = planejar(b, perus, [-23.5614, -46.656], manha, { usar: tudo });
+  assert.ok(l.length >= 5, `${l.length} opções`);
+  assert.equal(new Set(l.map(r => r.trechos.map(t => t.linha.numero).join('>'))).size, l.length);
+  assert.ok(l.some(r => r.trechos.some(t => ['L4', 'L2'].includes(t.linha.numero))), 'usa a amarela ou a verde');
 });

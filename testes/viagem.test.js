@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { distancia, emViagem, fatiar, medir, noTrajeto, rumo } from '../src/tempo.js';
-import { lerCaminho, lerCoordenadas, lerEndereco, lerLugares, porExtenso, procurar } from '../src/servicos.js';
+import { lerCaminho, lerCoordenadas, lerEndereco, lerLugares, procurar } from '../src/servicos.js';
+import { porExtenso } from '../src/searchNormalizer.js';
 
 const rua = [[-23.5, -46.7], [-23.5, -46.69], [-23.49, -46.69]];
 

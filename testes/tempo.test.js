@@ -74,3 +74,11 @@ test('os dados gerados fazem sentido', () => {
   assert.equal(voltas, 0);
   assert.ok(longe / pontos < 0.01, `${longe} de ${pontos} pontos longe do trajeto`);
 });
+
+test('horário em que a linha circula', async () => {
+  const { circula } = await import('../src/tempo.js');
+  const horas = (...h) => Array.from({ length: 24 }, (_, k) => (h.includes(k) ? 600 : 0));
+  assert.equal(circula(['', 'USD', 60, 1000, horas(...Array.from({ length: 20 }, (_, k) => k + 4))]), 'Circula das 04:00 às 00:00, todos os dias');
+  assert.equal(circula(['', 'U__', 60, 1000, horas(0, 1, 2, 3, 23)]), 'Circula das 23:00 às 04:00, em dias úteis');
+  assert.equal(circula(['', 'USD', 60, 1000, horas(5, 6, 7, 17, 18)]), 'Circula das 05:00 às 19:00, todos os dias, com pausas');
+});
