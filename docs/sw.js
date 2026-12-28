@@ -53,7 +53,7 @@ self.addEventListener('fetch', e => {
   if (url.pathname.includes('/dados/')) {
     e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(guardar)));
   } else {
-    e.respondWith(fetch(e.request).then(guardar).catch(() =>
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(guardar).catch(() =>
       caches.match(e.request, { ignoreSearch: true }).then(r => r || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
   }
 });
