@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## 1.2.1 (27/12/2026)
+
+### Novo
+- Toque em uma rua, ou segure em qualquer lugar do mapa, para ver o endereço e ir até lá
+- Comparação do tempo a pé, de carro, de moto e de ônibus, abrindo no mais rápido
+- Aviso dentro do aplicativo quando sai uma versão nova
+- Horário ao vivo pelo servidor do aplicativo, quando a chave da SPTrans está ligada
+- Quantas pessoas estão usando agora, nos Ajustes, sem guardar nome nem localização
+- Página de privacidade
+- Pesquisa por coordenadas
+
+### Corrigido
+- A bolinha da posição some quando a localização é desligada, e volta quando ela é ligada
+- O botão de trocar o tema voltou para o mapa
+
 ## 1.2.0 (27/12/2026)
 
 ### Novo
