@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { distancia, emViagem, fatiar, medir, noTrajeto, rumo } from '../src/tempo.js';
-import { lerCaminho, lerLugares } from '../src/servicos.js';
+import { lerCaminho, lerCoordenadas, lerEndereco, lerLugares } from '../src/servicos.js';
 
 const rua = [[-23.5, -46.7], [-23.5, -46.69], [-23.49, -46.69]];
 
@@ -38,4 +38,16 @@ test('lê o caminho e soma os metros até cada curva', () => {
   assert.deepEqual(r.passos.map(p => p.em), [0, 400]);
   assert.equal(r.metros, 500);
   assert.equal(r.segundos, 90);
+});
+
+test('endereço de um toque no mapa', () => {
+  const casa = { properties: { type: 'house', street: 'Rua Ilha da Vitória', housenumber: '40', district: 'Vila Perus', city: 'São Paulo', postcode: '05209-295' } };
+  assert.deepEqual(lerEndereco({ features: [casa] }, 'Rua Ilha da Vitória'), { nome: 'Rua Ilha da Vitória, perto do 40', detalhe: 'Vila Perus, São Paulo, CEP 05209-295' });
+  assert.deepEqual(lerEndereco({ features: [casa] }, 'Rua Nova Vida'), { nome: 'Rua Nova Vida', detalhe: 'Vila Perus, São Paulo' });
+  assert.equal(lerEndereco({}), null);
+});
+
+test('coordenadas coladas na pesquisa', () => {
+  assert.deepEqual(lerCoordenadas('-23.418472,-46.748530'), [-23.418472, -46.74853]);
+  assert.equal(lerCoordenadas('05209-295'), null);
 });

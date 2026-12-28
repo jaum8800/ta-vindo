@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../servidor/worker.js';
 import { ligarFalsa } from './sptrans-falsa.js';
+import { bancoFalso } from './banco-falso.js';
 
 const site = 'https://exemplo.github.io';
 const pedir = (caminho, env, origem = site, metodo = 'GET') =>
@@ -42,4 +43,19 @@ test('servidor do tempo real', async t => {
     assert.equal((await pedir('/', env, 'https://outro.com')).headers.get('access-control-allow-origin'), null);
     assert.equal((await pedir('/', env)).headers.get('access-control-allow-origin'), site);
   });
+});
+
+test('contagem de quem está usando', async () => {
+  const env = { DB: bancoFalso(), ORIGENS: site };
+  const avisar = (id, origem = site) => worker.fetch(new Request('https://servidor/presenca', { method: 'POST', body: id, headers: { origin: origem } }), env);
+  const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  assert.equal((await avisar('oi')).status, 400);
+  assert.equal((await avisar(id(1), 'https://outro.com')).status, 400);
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS presenca (id TEXT PRIMARY KEY, visto INTEGER NOT NULL) WITHOUT ROWID').run();
+  await env.DB.prepare('INSERT INTO presenca VALUES (?1, ?2)').bind(id(9), Date.now() - 3 * 86_400_000).run();
+  await env.DB.prepare('INSERT INTO presenca VALUES (?1, ?2)').bind(id(2), Date.now()).run();
+  assert.deepEqual(await (await avisar(id(1))).json(), { agora: 2, hoje: 2 });
+  await avisar(id(1));
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM presenca').first()).n, 2, 'o mesmo aparelho conta uma vez');
+  assert.equal((await pedir('/presenca', { ORIGENS: site })).status, 503);
 });
