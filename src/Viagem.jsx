@@ -7,17 +7,21 @@ import { enquadrar, mostrar, useCena } from './cena.js';
 import { ajustes } from './ajustes.js';
 import { encerrar, entrou, iniciar, jornada, medirPerna, proxima, useBatida, useTelaAcesa } from './jornada.js';
 import { avisoAlarme, avisoFixo, liberarSom, tocar } from './fundo.js';
-import { emLinhaReta, tracar } from './servicos.js';
+import { caminhar, emLinhaReta, tracar } from './servicos.js';
 import { agoraEmSP, distancia, fatiar, medir, minutosAPe, noTrajeto, relogio, sinal } from './tempo.js';
 import { metrosOuKm, Placa, useTrajeto } from './Chegada.jsx';
 import { duracao } from './Lugar.jsx';
 import { coresDaViagem } from './regiao.js';
-import { marcasDaViagem } from './marcas.js';
+import { marcasAPe, marcasDaViagem } from './marcas.js';
+import { nomeDaLinha, seguinte, veiculo } from './veiculo.js';
 import Frota from './Frota.jsx';
 import { Curva, IconeBaixo, IconeCompartilhar, IconeOnibus, IconePe, IconeTrocar } from './Icones.jsx';
 
 const NADA = {};
 const PASSO = 1.25; // metros por segundo a pé
+
+/** Troca dentro da estação: não tem rua, a pessoa segue as placas. */
+const noEstacao = (de, para, nome) => ({ ...emLinhaReta(de, para), passos: [{ texto: `Siga as placas da ${nome}`, tipo: 0, em: 0 }] });
 
 /** Quantos segundos leva uma perna que ainda não começou. */
 const prevista = p => (p.tipo === 'onibus' ? (p.minutos ?? 20) * 60 + 300 : p.caminho?.segundos ?? (distancia(p.de, p.para) * 1.3) / PASSO);
@@ -31,7 +35,7 @@ function useFormas(b, pernas) {
     let n = 0;
     const corDe = pernas.map(p => (p.tipo === 'onibus' ? cores[n++] : undefined));
     Promise.all(pernas.map(async (p, k) => {
-      if (p.tipo !== 'onibus') return { tipo: p.tipo === 'pe' ? 'pe' : 'via', forma: p.caminho?.desenho ?? [p.de, p.para] };
+      if (p.tipo !== 'onibus') return { tipo: p.tipo === 'pe' ? 'pe' : 'via', forma: p.caminho?.desenho ?? (p.tipo === 'pe' && !p.dentro && distancia(p.de, p.para) > 40 ? [] : [p.de, p.para]) };
       const l = b.porNumero.get(p.linha), t = (await trajeto(b, l))[p.sentido], g = trechoDe(b, p, t);
       return { tipo: 'onibus', cor: corDe[k], forma: fatiar(t.desenho, g.inicio, g.fim) };
     })).then(x => vivo && guardar(x), () => {});
@@ -59,6 +63,7 @@ export default function Viagem() {
     return l.map((x, n) => ({ ...x, linha: b.porNumero.get(x.p.linha), cor: cores[n], ordem: l.length > 1 ? n + 1 : undefined, sobe: b.porCodigo.get(x.p.sobe), desce: b.porCodigo.get(x.p.desce) }));
   }, [b, j.pernas]);
   const este = onibus.find(x => x.k === j.atual), proximo = onibus.find(x => x.k > j.atual), anterior = onibus.findLast(x => x.k < j.atual);
+  const v = veiculo(linha), trilho = !!linha && linha.modo !== 'onibus';
   const trocando = !deOnibus && !!proximo && !!anterior;
   const andaAteOutro = este && proximo ? Math.round(distancia(parada(b, este.desce).lugar, parada(b, proximo.sobe).lugar)) : 0;
   const dentro = deOnibus && j.dentro, espera = deOnibus && !j.dentro;
@@ -70,8 +75,17 @@ export default function Viagem() {
     if (!perna || deOnibus || perna.caminho || !lugar) return;
     pediu.current = Date.now();
     const por = c => jornada.mudar({ pernas: jornada.ler().pernas.map((p, k) => (k === j.atual ? { ...p, caminho: c, de: lugar } : p)) });
+    if (perna.dentro) return por(noEstacao(lugar, perna.para, perna.dentro));
     tracar(perna.tipo, lugar, perna.para).then(por, () => por(emLinhaReta(lugar, perna.para)));
   }, [perna, !lugar]);
+
+  // Deixa as próximas caminhadas prontas, pela rua, enquanto ainda há internet
+  const semRua = j.chegou ? -1 : j.pernas.findIndex((p, k) => k > j.atual && p.tipo === 'pe' && !p.dentro && !p.caminho && distancia(p.de, p.para) > 40);
+  useEffect(() => {
+    if (semRua < 0) return;
+    const { de, para } = j.pernas[semRua];
+    caminhar(de, para).then(c => { const l = jornada.ler().pernas; if (l[semRua]?.para === para && !l[semRua].caminho) jornada.mudar({ pernas: l.map((p, k) => (k === semRua ? { ...p, caminho: c } : p)) }); });
+  }, [semRua]);
 
   const geo = useMemo(() => {
     if (!perna) return null;
@@ -94,7 +108,7 @@ export default function Viagem() {
   const fora = useRef(0);
   useEffect(() => {
     if (!m || m.estimado || j.chegou) return;
-    if (espera) { if (m.fora < 60 && m.andou - geo.inicio > 250 && m.falta > 0 && velocidade > 4) entrou(); return; }
+    if (espera) { if (m.fora < 60 && m.andou - geo.inicio > 250 && m.falta > 0 && velocidade > 4) entrou(!trilho); return; }
     const alvo = deOnibus ? noTrajeto(geo.desenho, geo.fim).lugar : perna.para;
     if ((m.falta < 40 && m.fora < 80) || distancia(lugar, alvo) < 35) return proxima();
     if (longe && !deOnibus) {
@@ -107,16 +121,16 @@ export default function Viagem() {
   const apitando = dentro && m && !longe && m.pontos <= 2 && !j.avisado && !j.chegou;
   useEffect(() => {
     if (!apitando) return;
-    const avisar = () => { tocar(); avisoAlarme(proximo ? 'Prepare-se para trocar de ônibus' : 'Prepare-se para descer', `${parada(b, b.porCodigo.get(perna.desce)).nome} está chegando. ${proximo ? `Desça e pegue a linha ${proximo.linha.numero}` : `Linha ${perna.linha}`}`); };
+    const avisar = () => { tocar(); avisoAlarme(proximo ? 'Prepare-se para trocar' : 'Prepare-se para descer', `${parada(b, b.porCodigo.get(perna.desce)).nome} está chegando. ${proximo ? `Desça e pegue a ${nomeDaLinha(proximo.linha)}` : `Linha ${perna.linha}`}`); };
     avisar();
     const x = setInterval(avisar, 4000);
     return () => { clearInterval(x); navigator.vibrate?.(0); };
   }, [apitando]);
 
   const depois = j.pernas.slice(j.atual + 1).reduce((s, p) => s + prevista(p), 0);
-  const codigoSobe = espera ? perna.sobe : null;
+  const codigoSobe = espera && !trilho ? perna.sobe : null;
   const vivoPonto = useAoVivo(codigoSobe ? `/ponto/${codigoSobe}` : null);
-  const vem = espera && b.porCodigo.has(codigoSobe) ? chegadas(b, b.porCodigo.get(codigoSobe), vivoPonto, data).find(c => c.linha === linha && c.sentido === perna.sentido) : null;
+  const vem = espera ? chegadas(b, b.porCodigo.get(perna.sobe), vivoPonto, data).find(c => c.linha === linha && c.sentido === perna.sentido) : null;
   const gps = useMemo(() => (vem?.onibus.length && vem.onibus.every(o => o.lat) ? vem.onibus : undefined), [vivoPonto.dados, !vem]);
   const vemEm = vem?.onibus[0]?.min ?? vem?.tabela[0];
   const segundos = espera ? (vemEm ?? 5) * 60 + (geo?.segundos ?? 0) + depois : (m?.segundos ?? (perna ? prevista(perna) : 0)) + depois;
@@ -130,8 +144,8 @@ export default function Viagem() {
   const ate = passo && m ? Math.max(0, (k < 0 ? geo.fim : passo.em) - m.andou) : 0;
 
   // Aviso fixo na barra do celular
-  const titulo = j.chegou ? 'Você chegou' : trocando ? `Troque para a linha ${proximo.linha.numero}` : dentro ? (m?.pontos ? `Faltam ${m.pontos} pontos · ${perna.linha}` : `No ônibus ${perna.linha}`) : espera ? `${perna.linha} ${vemEm === undefined ? 'sem previsão' : vemEm < 1 ? 'chegando' : `em ${vemEm} min`}` : `${duracao(segundos / 60)} até ${j.destino?.nome}`;
-  const corpo = j.chegou ? j.destino?.nome : dentro ? `Desça em ${nomeDesce}, em ${duracao((m?.segundos ?? 0) / 60)}. ${proximo ? `Depois pegue a ${proximo.linha.numero}` : `Chega às ${chega}`}` : espera ? `Espere em ${nomeSobe}` : passo?.texto ?? `Chega às ${chega}`;
+  const titulo = j.chegou ? 'Você chegou' : trocando ? `Troque para a ${nomeDaLinha(proximo.linha)}` : dentro ? (m?.pontos ? `Faltam ${m.pontos} ${v.pontos} · ${linha.letreiro}` : `${v.no[0].toUpperCase()}${v.no.slice(1)} ${linha.letreiro}`) : espera ? `${linha.letreiro} ${vemEm === undefined ? 'sem previsão' : vemEm < 1 ? 'chegando' : `em ${vemEm} min`}` : `${duracao(segundos / 60)} até ${j.destino?.nome}`;
+  const corpo = j.chegou ? j.destino?.nome : dentro ? `Desça em ${nomeDesce}, em ${duracao((m?.segundos ?? 0) / 60)}. ${proximo ? `Depois pegue a ${nomeDaLinha(proximo.linha)}` : `Chega às ${chega}`}` : espera ? `Espere em ${nomeSobe}` : passo?.texto ?? `Chega às ${chega}`;
   useEffect(() => { if (j.modo) avisoFixo(titulo, corpo ?? ''); }, [titulo, corpo]);
 
   // Mapa
@@ -145,7 +159,7 @@ export default function Viagem() {
   const marcas = useMemo(() => (j.chegou ? [] : marcasDaViagem(b, onibus, onibus.map(x => x.cor)).filter(x => {
     const k = onibus[x.trecho].k;
     return k > j.atual || (k === j.atual && !(x.sobe && dentro));
-  })), [onibus, j.chegou, j.atual, dentro]);
+  }).concat(marcasAPe(j.pernas.slice(j.atual).map(p => p.tipo === 'pe' && p.caminho)))), [onibus, j.pernas, j.chegou, j.atual, dentro]);
   useCena({ marcas }, [marcas]);
   const estimada = m?.estimado ? noTrajeto(geo.desenho, m.andou) : null;
   const guiando = !!j.modo && !espera && !j.chegou;
@@ -153,12 +167,12 @@ export default function Viagem() {
   useEffect(() => { if (espera && geo) { const p = noTrajeto(geo.desenho, geo.inicio).lugar; mostrar({ base: 230 }); enquadrar(lugar && distancia(lugar, p) < 1500 ? [lugar, p, noTrajeto(geo.desenho, geo.inicio - 900).lugar] : [p], 15.5); } }, [espera, !geo]);
 
   const [recado, avisar] = useState('');
-  const carros = useAoVivo(dentro ? `/linha/${perna.linha}/${perna.sentido}` : null);
+  const carros = useAoVivo(dentro && !trilho ? `/linha/${perna.linha}/${perna.sentido}` : null);
   const carro = dentro && lugar && carros.dados?.onibus.filter(o => sinal(o.visto).estado === 'bom').map(o => ({ ...o, d: distancia([o.lat, o.lon], lugar) })).filter(o => o.d < 150).sort((x, y) => x.d - y.d)[0];
   async function dividir() {
     const p = dentro ? new URLSearchParams({ ate: String(Math.floor(agora / 60000) + 180), chega: relogio(agoraEmSP(data).minutos + (m?.segundos ?? 0) / 60), ...(carro && { carro: carro.id }) }) : null;
-    const text = dentro ? `Estou no ônibus ${perna.linha}, sentido ${linha.sentidos[perna.sentido][0]}. Desço em ${nomeDesce} por volta das ${p.get('chega')}.` : `Estou indo para ${j.destino.nome}. Chego por volta das ${chega}.`;
-    const url = p ? `${location.origin}${location.pathname}#/acompanhar/${perna.linha}/${perna.sentido}/${perna.desce}?${p}` : undefined;
+    const text = dentro ? `Estou ${v.no}, ${nomeDaLinha(linha)}, sentido ${linha.sentidos[perna.sentido][0]}. Desço em ${nomeDesce} por volta das ${p.get('chega')}.` : `Estou indo para ${j.destino.nome}. Chego por volta das ${chega}.`;
+    const url = p && !trilho ? `${location.origin}${location.pathname}#/acompanhar/${perna.linha}/${perna.sentido}/${perna.desce}?${p}` : undefined;
     try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText([text, url].filter(Boolean).join(' ')); avisar('Copiado'); setTimeout(() => avisar(''), 2000); } } catch { /* fechou a janela */ }
   }
   if (!j.modo || (deOnibus && !linha)) return null;
@@ -171,26 +185,26 @@ export default function Viagem() {
             <div className="no-onibus">
               <header><Placa linha={linha} cor={este?.cor} ordem={este?.ordem} /><span>{linha.sentidos[perna.sentido][0]}</span>{carro && <small>Carro {carro.id}</small>}</header>
               <div className="numeros">
-                <p><strong>{m?.pontos ?? '…'}</strong>{m?.pontos === 1 ? 'ponto' : 'pontos'}</p>
+                <p><strong>{m?.pontos ?? '…'}</strong>{m?.pontos === 1 ? v.ponto : v.pontos}</p>
                 <p><strong>{m ? Math.max(1, Math.round(m.segundos / 60)) : '…'}</strong>min</p>
                 <p><strong>{m ? relogio(agoraEmSP(data).minutos + m.segundos / 60) : '…'}</strong>chegada</p>
               </div>
               <p>Desça em <b>{nomeDesce}</b></p>
-              {proximo && <p className="depois-troca"><IconeTrocar /><span>Depois pegue outro ônibus: <Placa linha={proximo.linha} cor={proximo.cor} ordem={proximo.ordem} /> {andaAteOutro > 40 ? `a ${minutosAPe(andaAteOutro)} min a pé, em ${parada(b, proximo.sobe).nome}` : 'no mesmo ponto'}</span></p>}
+              {proximo && <p className="depois-troca"><IconeTrocar /><span>Depois pegue {seguinte(linha, proximo.linha)}: <Placa linha={proximo.linha} cor={proximo.cor} ordem={proximo.ordem} /> {andaAteOutro > 40 ? `a ${minutosAPe(andaAteOutro)} min a pé, em ${parada(b, proximo.sobe).nome}` : proximo.linha.modo === 'onibus' ? 'no mesmo ponto' : 'na mesma estação'}</span></p>}
               {longe && <p className="obs">Você está longe do trajeto desta linha.</p>}
               {m?.estimado && !longe && <p className="obs">Sem GPS agora. Calculando pelo tempo.</p>}
               {apitando && <button className="botao cheio" onClick={() => { liberarSom(); jornada.mudar({ avisado: true }); }}>Já vi, vou descer</button>}
             </div>
           ) : espera ? (
             <div className="no-onibus">
-              {anterior && <p className="outro"><IconeTrocar />Agora é outro ônibus. Não volte para a {anterior.linha.numero}</p>}
+              {anterior && <p className="outro"><IconeTrocar />Agora é {seguinte(anterior.linha, linha)}. Não volte para a {nomeDaLinha(anterior.linha)}</p>}
               <header><Placa linha={linha} cor={este?.cor} ordem={este?.ordem} /><span>{linha.sentidos[perna.sentido][0]}</span></header>
-              <div className="espera"><strong>{vemEm === undefined ? 'Sem previsão' : vemEm < 1 ? 'Chegando' : `${vemEm} min`}</strong><span>Espere em {nomeSobe}{!vem?.onibus.length && vemEm !== undefined && <small>Pela tabela. No mapa, a posição é prevista</small>}</span></div>
-              <button className="botao cheio" onClick={() => { liberarSom(); entrou(); }}><IconeOnibus />Entrei no ônibus</button>
+              <div className="espera"><strong>{vemEm === undefined ? 'Sem previsão' : vemEm < 1 ? 'Chegando' : `${vemEm} min`}</strong><span>Espere em {nomeSobe}{!vem?.onibus.length && vemEm !== undefined && <small>{trilho ? 'Pelo intervalo da tabela' : 'Pela tabela. No mapa, a posição é prevista'}</small>}</span></div>
+              <button className="botao cheio" onClick={() => { liberarSom(); entrou(!trilho); }}><IconeOnibus />Entrei {v.no}</button>
             </div>
           ) : <><span className="curva">{passo && <Curva tipo={passo.tipo} />}</span><div><strong>{passo ? (ate > 15 ? metrosOuKm(ate) : 'Agora') : 'Calculando'}</strong><p>{falta && !lugar ? 'Ligue a localização' : passo?.texto ?? 'Montando o caminho'}</p>{proximo && <p className="ate-onibus">{trocando ? 'Troca: vá pegar a ' : 'Vá pegar a '}<Placa linha={proximo.linha} cor={proximo.cor} ordem={proximo.ordem} /> em {parada(b, proximo.sobe).nome}</p>}</div></>}
       </motion.section>
-      {espera && linha && geo && <Frota linha={linha} sentido={perna.sentido} ate={geo.inicio} ao_vivo={gps} quantos={2} acompanhar cor={este?.cor} />}
+      {espera && linha && geo && !trilho && <Frota linha={linha} sentido={perna.sentido} ate={geo.inicio} ao_vivo={gps} quantos={2} acompanhar cor={este?.cor} />}
       {guiando && <div className="velocimetro"><b>{Math.round(velocidade * 3.6)}</b>km/h</div>}
       <motion.section className="pe-viagem" initial={{ y: 200 }} animate={{ y: 0 }} exit={{ y: 200 }} transition={{ type: 'spring', stiffness: 320, damping: 34 }}>
         {onibus.length > 1 && !j.chegou && (

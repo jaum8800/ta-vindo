@@ -79,7 +79,7 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
 
   // Cria uma vez só: o mapa fica embaixo de todas as telas
   useEffect(() => {
-    reservas.current.pontos = colecao(b.p.codigo.flatMap((_, i) => (b.p.passam[i].length ? [bolinha([b.p.lat[i] / 1e5, b.p.lon[i] / 1e5], { i })] : [])));
+    reservas.current.pontos = colecao(b.p.codigo.flatMap((_, i) => (i < b.p.trilhos && b.p.passam[i].length ? [bolinha([b.p.lat[i] / 1e5, b.p.lon[i] / 1e5], { i })] : [])));
     let m;
     try {
       m = mapa.current = new MapaGL({
@@ -148,7 +148,7 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
     const c = corAtual();
     if (tem('nav')) mudarNav();
     if (tem('linhas')) {
-      dado('linhas', cena.linhas.flatMap(l => {
+      dado('linhas', cena.linhas.filter(l => l.forma.length > 1).flatMap(l => {
         const cor = l.cor ?? c.forte;
         if (l.feito === undefined) return [traco(l.forma, { cor, tipo: l.tipo })];
         // O que falta fica meio cinza, puxando para a cor da linha; o que já andou fica na cor cheia
@@ -171,7 +171,7 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
       marcas.current.forEach(x => x.remove());
       marcas.current = cena.marcas.map(x => {
         const e = document.createElement('div');
-        e.className = `marca${x.troca ? " outra" : ""}`;
+        e.className = `marca${x.troca ? ' outra' : x.aPe ? ' a-pe' : ''}`;
         const ficha = document.createElement('span');
         for (const parte of x.partes) {
           const f = document.createElement(parte.cor ? 'b' : 'em');

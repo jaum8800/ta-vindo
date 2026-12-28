@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { enderecoDe } from './servicos.js';
-import { ajustes } from './ajustes.js';
+import { ajustes, partida } from './ajustes.js';
 import { enquadrar, useCena } from './cena.js';
 import { ligacao } from './ligacao.js';
 import { useLugar } from './lugar.js';
@@ -37,7 +37,7 @@ export default function Aqui({ lugar: aqui, rua }) {
         <a className="botao cheio" href={ligacao(curto === 'Procurando o endereço' ? 'Lugar no mapa' : curto, aqui, 'rapido')}>Sim, ver o caminho</a>
         <a className="botao" href="#/">Não</a>
       </div>
-      <div className="acoes miudas"><button className="texto" onClick={mandar}>Compartilhar este lugar</button>{recado && <small role="status">{recado}</small>}</div>
+      <div className="acoes miudas"><button className="texto" onClick={() => { partida.mudar({ nome: curto === 'Procurando o endereço' ? 'Lugar no mapa' : curto, lugar: aqui }); location.hash = '/pesquisa'; }}>Sair daqui</button><button className="texto" onClick={mandar}>Compartilhar este lugar</button>{recado && <small role="status">{recado}</small>}</div>
     </div>
   );
 }

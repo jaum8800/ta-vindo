@@ -54,7 +54,7 @@ export default function Ajustes() {
         <Chave I={IconeLua} nome="Avisar com a tela apagada" detalhe="Pausa a música que estiver tocando" valor={a.fundo} mudar={fundo => m({ fundo })} />
         <Chave I={IconeMapa} nome="Rota cautelosa à noite" detalhe="Depois das 20h, anda menos e evita troca. Não garante segurança" valor={a.cautela} mudar={cautela => m({ cautela })} />
         <Atalho I={IconeSino} nome="Testar o alarme" onClick={() => { liberarSom(); tocar(); }} />
-        <Atalho I={IconeMira} nome="Localização" detalhe={falta === 'permissao' ? 'Bloqueada no navegador' : falta ? 'Desligada no celular' : lugar ? 'Ligada' : 'Procurando'} href="#/" />
+        <Atalho I={IconeMira} nome="Localização" detalhe={falta === 'pedir' ? 'Ainda não permitida' : falta === 'permissao' ? 'Bloqueada no navegador' : falta === 'aparelho' ? 'Sem permissão no celular' : falta ? 'O celular não respondeu' : lugar ? 'Ligada' : 'Procurando'} href="#/" />
       </Grupo>
       <Grupo nome="Bilhete Único" pe={`Ônibus: ${reais(TARIFA.onibus)}, até 4 em 3 horas. Com Metrô ou trem: ${reais(TARIFA.integracao)}. Domingo, Natal, Ano Novo e 25 de janeiro são grátis. Conferido em ${TARIFA.conferida}, pode mudar em janeiro de 2027.`}>
         <Bilhete data={data} completo />
@@ -68,7 +68,7 @@ export default function Ajustes() {
         <Atalho I={IconeLua} nome="Tela discreta" detalhe="Preta, com uma linha de texto" href="#/discreto" />
       </Grupo>
       <Instalar />
-      <p className="credito">Linhas da SPTrans, tabela de {b.versao}. Mapa e endereços do OpenStreetMap, servidos por OpenFreeMap, Photon e Valhalla. Fotos aéreas de 2020 da Prefeitura de São Paulo (GeoSampa) e, em volta, EOxCloudless, da EOX (Copernicus Sentinel 2016 e 2017). Aplicativo independente, sem ligação com a SPTrans.</p>
+      <p className="credito">Linhas da SPTrans, tabela de {b.versao}. Mapa e endereços do OpenStreetMap, servidos por OpenFreeMap, Photon, Nominatim e Valhalla. Fotos aéreas de 2020 da Prefeitura de São Paulo (GeoSampa) e, em volta, EOxCloudless, da EOX (Copernicus Sentinel 2016 e 2017). Aplicativo independente, sem ligação com a SPTrans.</p>
     </Pagina>
   );
 }
@@ -102,9 +102,9 @@ export function Privacidade() {
         <p>Pontos salvos, casa, trabalho, pesquisas recentes, viagens e ajustes. Não existe cadastro. Para apagar tudo, limpe os dados do site no navegador.</p>
         <h2>Sai do aparelho</h2>
         <ul>
-          <li><b>Pesquisa:</b> o texto digitado e sua região aproximada vão para o Photon. Um CEP vai para o ViaCEP. Ao tocar no mapa, o lugar tocado vai para o Photon.</li>
+          <li><b>Pesquisa:</b> o texto digitado e sua região aproximada vão para o Photon. Um CEP vai para o ViaCEP. Ao tocar no mapa, o lugar tocado vai para o Photon. Se você tocar em “Procurar em mais lugares”, o texto vai para o Nominatim.</li>
           <li><b>Voz:</b> se você tocar no microfone, o áudio é transformado em texto pelo serviço do seu navegador, como o do Google ou da Apple. O aplicativo recebe só o texto.</li>
-          <li><b>Caminho:</b> o início e o fim da rota a pé, de carro ou de moto vão para o Valhalla. Se você sai de onde está, isso inclui sua localização.</li>
+          <li><b>Caminho:</b> o início e o fim da rota a pé, de carro ou de moto vão para o Valhalla. Se você sai de onde está, isso inclui sua localização. O lugar de saída que você escreve não fica guardado para a próxima vez.</li>
           <li><b>Mapa:</b> as imagens da área que você olha vêm do OpenFreeMap e da Amazon. No tipo Satélite, vêm também da Prefeitura de São Paulo (GeoSampa) e da EOX.</li>
           <li><b>Ônibus ao vivo:</b> o código do ponto ou da linha vai para o servidor do aplicativo, na Cloudflare.</li>
           <li><b>Contagem de uso:</b> o servidor recebe um número sorteado, que muda todo dia, só para contar quantos aparelhos estão usando. Ele não leva nome nem localização e é apagado depois de um ou dois dias.</li>

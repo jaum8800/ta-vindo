@@ -17,7 +17,7 @@ export default function Atualizar() {
       ultima = Date.now();
       try {
         const r = await (await fetch('./versao.json', { cache: 'no-store' })).json();
-        if (maisNova(r.versao, __VERSAO__)) achar(r);
+        if (maisNova(r.versao, __VERSAO__) || (r.versao === __VERSAO__ && r.edicao > __EDICAO__)) achar(r);
       } catch { /* sem internet */ }
     };
     ver();
@@ -37,7 +37,7 @@ export default function Atualizar() {
     <AnimatePresence>
       {nova && (
         <motion.section className="atualizar" role="status" initial={{ y: 160, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 160, opacity: 0 }} transition={{ type: 'spring', stiffness: 340, damping: 32 }}>
-          <h2>Saiu a versão {nova.versao}</h2>
+          <h2>{nova.versao === __VERSAO__ ? `Saíram correções da ${nova.versao}` : `Saiu a versão ${nova.versao}`}</h2>
           <ul>{nova.novidades?.map(n => <li key={n}>{n}</li>)}</ul>
           {fase === 'falhou' && <p className="aviso">Não consegui baixar. Confira a internet e tente de novo.</p>}
           <div className="dupla">

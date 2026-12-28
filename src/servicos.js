@@ -3,6 +3,7 @@ import { distancia, lerDesenho } from './tempo.js';
 // Serviços públicos feitos com dados do OpenStreetMap. São gratuitos e de uso moderado.
 const LUGARES = 'https://photon.komoot.io/api/';
 const AQUI = 'https://photon.komoot.io/reverse';
+const MAIS = 'https://nominatim.openstreetmap.org/search';
 const CEP = 'https://viacep.com.br/ws/';
 const CAMINHOS = 'https://valhalla1.openstreetmap.de/route';
 const REGIAO = '-47.3,-24.1,-45.8,-23.1'; // Grande São Paulo
@@ -51,6 +52,34 @@ export function lerCoordenadas(texto) {
   return m && Math.abs(m[1]) <= 90 && Math.abs(m[2]) <= 180 ? [Number(m[1]), Number(m[2])] : null;
 }
 
+// O mapa guarda muitos lugares pelo nome completo. "Etec Jaraguá" lá é "Escola Técnica Estadual Jaraguá"
+const SIGLAS = {
+  etec: 'escola técnica estadual', fatec: 'faculdade de tecnologia', ee: 'escola estadual', emef: 'escola municipal de ensino fundamental',
+  emei: 'escola municipal de educação infantil', cei: 'centro de educação infantil', ceu: 'centro educacional unificado',
+  ubs: 'unidade básica de saúde', upa: 'unidade de pronto atendimento', ama: 'assistência médica ambulatorial', ps: 'pronto socorro',
+  hosp: 'hospital', av: 'avenida', r: 'rua', estr: 'estrada', pca: 'praça', pça: 'praça', jd: 'jardim', vl: 'vila', pq: 'parque', term: 'terminal', shop: 'shopping'
+};
+export function porExtenso(texto) {
+  const novo = texto.split(/\s+/).map(p => SIGLAS[p.toLowerCase().replace(/\.$/, '')] ?? p).join(' ');
+  return novo === texto ? null : novo;
+}
+async function noMapa(texto, perto, sinal) {
+  const q = new URLSearchParams({ q: texto, limit: '8', bbox: REGIAO });
+  if (perto) { q.set('lat', perto[0].toFixed(3)); q.set('lon', perto[1].toFixed(3)); }
+  const url = `${LUGARES}?${q}`;
+  // Internet de celular falha às vezes: tenta mais uma vez antes de desistir
+  try { return await pedir(url, sinal, 6000); } catch (e) { if (sinal?.aborted) throw e; return pedir(url, sinal, 9000); }
+}
+/** Segunda busca, em outro serviço. Só quando a pessoa pede, porque ele não aceita busca a cada letra. */
+export async function procurarMais(frase, sinal) {
+  const [oeste, sul, leste, norte] = REGIAO.split(',');
+  const r = await pedir(`${MAIS}?${new URLSearchParams({ q: porExtenso(frase.trim()) ?? frase.trim(), format: 'jsonv2', limit: '8', addressdetails: '1', countrycodes: 'br', 'accept-language': 'pt-BR', viewbox: [oeste, norte, leste, sul].join(), bounded: '1' })}`, sinal, 12000);
+  return r.map(x => {
+    const a = x.address ?? {}, rua = a.road && `${a.road}${a.house_number ? `, ${a.house_number}` : ''}`, nome = x.name || rua || x.display_name.split(',')[0];
+    return { tipo: 'lugar', nome, detalhe: [rua !== nome && a.road !== nome && rua, a.suburb, a.city ?? a.town].filter(Boolean).join(', '), lugar: [Number(x.lat), Number(x.lon)] };
+  });
+}
+
 /** Procura por nome, rua com número, bairro, comércio ou CEP. */
 export async function procurar(frase, perto, sinal) {
   let texto = frase.trim(), extra = '';
@@ -66,9 +95,11 @@ export async function procurar(frase, perto, sinal) {
     texto = [e.logradouro && `${e.logradouro}${cep[3] ? ` ${cep[3]}` : ''}`, e.bairro, e.localidade].filter(Boolean).join(', ');
     extra = `CEP ${cep[1]}-${cep[2]}`;
   }
-  const q = new URLSearchParams({ q: texto, limit: '8', bbox: REGIAO });
-  if (perto) { q.set('lat', perto[0].toFixed(3)); q.set('lon', perto[1].toFixed(3)); }
-  const achados = lerLugares(await pedir(`${LUGARES}?${q}`, sinal));
+  // Procura pelo nome completo e também do jeito que a pessoa escreveu
+  const respostas = await Promise.allSettled([porExtenso(texto), texto].filter(Boolean).map(t => noMapa(t, perto, sinal)));
+  const boas = respostas.filter(r => r.status === 'fulfilled');
+  if (!boas.length) throw respostas[0].reason;
+  const achados = lerLugares({ features: boas.flatMap(r => r.value.features ?? []) }).slice(0, 10);
   return extra ? achados.slice(0, 3).map(x => ({ ...x, detalhe: `${extra}, ${x.detalhe}` })) : achados;
 }
 
@@ -99,6 +130,15 @@ export function tracar(modo, de, para) {
     guardados.set(chave, pedido);
   }
   return guardados.get(chave);
+}
+
+let fila = Promise.resolve();
+/** Caminhada pela rua. Um pedido por vez, com folga, porque o serviço é público. */
+export function caminhar(de, para) {
+  const feito = fila.then(() => tracar('pe', de, para)).catch(() => emLinhaReta(de, para));
+  const chave = ['pe', ...de, ...para].map(x => (typeof x === 'number' ? x.toFixed(4) : x)).join();
+  if (!guardados.has(chave)) fila = feito.then(() => new Promise(r => setTimeout(r, 1050)));
+  return feito;
 }
 
 /** Sem internet: linha reta e tempo aproximado, só para quem vai a pé. */

@@ -4,7 +4,7 @@ import { guardarTrajetos, useBase } from './dados.js';
 import { ajustes, aplicar, lugares, redeFraca } from './ajustes.js';
 import { mostrar } from './cena.js';
 import { usePontos } from './guardados.js';
-import { acompanhar } from './lugar.js';
+import { abrirLocalizacao } from './lugar.js';
 import { jornada } from './jornada.js';
 import { ligacao } from './ligacao.js';
 import { marcarPresenca } from './presenca.js';
@@ -38,7 +38,7 @@ function Aplicativo() {
   const [altura, mudar] = useState('meio');
   const [fraca] = useState(redeFraca);
 
-  useEffect(() => { acompanhar(); return marcarPresenca(); }, []);
+  useEffect(() => { abrirLocalizacao(); return marcarPresenca(); }, []);
   const codigos = usePontos().map(p => p.codigo).join();
   useEffect(() => {
     if (!codigos || navigator.connection?.saveData) return;
@@ -53,7 +53,7 @@ function Aplicativo() {
   useEffect(() => { if (tela !== 'viagem') mudar('meio'); if (!tela) mostrar({ base: innerHeight * 0.42 }); }, [caminho]);
 
   // Cada abertura da pesquisa começa vazia, mesmo se a anterior ainda estiver saindo
-  const vez = useRef(0), eraPesquisa = useRef(false), pesquisando = tela === 'pesquisa' || tela === 'salvar';
+  const vez = useRef(0), eraPesquisa = useRef(false), pesquisando = tela === 'pesquisa' || tela === 'salvar' || tela === 'partida';
   if (pesquisando && !eraPesquisa.current) vez.current++;
   eraPesquisa.current = pesquisando;
 
@@ -85,14 +85,14 @@ function Aplicativo() {
       )}
       <AnimatePresence>{guiando && <Viagem key="viagem" />}</AnimatePresence>
       <AnimatePresence>
-        {(tela === 'pesquisa' || tela === 'salvar') && <Pesquisa key={`pesquisa${vez.current}`} salvar={tela === 'salvar' ? (a === 'trabalho' ? 'trabalho' : 'casa') : null} />}
+        {pesquisando && <Pesquisa key={`${tela}${vez.current}`} salvar={tela === 'partida' ? 'partida' : tela === 'salvar' ? (a === 'trabalho' ? 'trabalho' : 'casa') : null} />}
         {tela === 'ajustes' && <Ajustes key="ajustes" />}
         {tela === 'privacidade' && <Privacidade key="privacidade" />}
         {tela === 'feedback' && <Feedback key="feedback" />}
       </AnimatePresence>
-      {!guiando && tela !== 'pesquisa' && tela !== 'salvar' && <Rodape tela={tela} modo={modo} />}
+      {!guiando && !pesquisando && <Rodape tela={tela} modo={modo} />}
       {!guiando && <Atualizar />}
-      <Permissoes />
+      {!pesquisando && <Permissoes />}
     </div>
   );
 }

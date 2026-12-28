@@ -37,7 +37,7 @@ export function encerrar() {
 }
 if (jornada.ler().modo) emViagemAgora(true);
 
-export const entrou = () => { embarcar(); jornada.mudar({ dentro: true, desde: Date.now(), avisado: false }); };
+export const entrou = (cobra = true) => { if (cobra) embarcar(); jornada.mudar({ dentro: true, desde: Date.now(), avisado: false }); };
 export function proxima() {
   const j = jornada.ler();
   if (j.atual + 1 >= j.pernas.length) jornada.mudar({ chegou: true });

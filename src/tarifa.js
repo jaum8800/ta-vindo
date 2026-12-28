@@ -14,6 +14,16 @@ export function gratis(dia) {
   return tipoDoDia(dia) === 'domingo' && (domingo || ['12-25', '01-01', '01-25'].includes(dia.slice(5)));
 }
 
+/** Custo de uma rota com ônibus, trem e metrô. A integração do Bilhete Único junta um ônibus e um trilho. */
+export function custoDaRota(r, dia) {
+  // Trocar de linha dentro das estações não cobra de novo; sair, pegar ônibus e voltar, sim
+  const entradas = r.trechos.filter((t, k) => t.linha.modo !== 'onibus' && (k === 0 || r.trechos[k - 1].linha.modo === 'onibus')).length;
+  const onibus = r.trechos.filter(t => t.linha.modo === 'onibus').length;
+  if (!entradas) return custo(onibus, r.total, dia);
+  if (!onibus || gratis(dia)) return entradas * TARIFA.trilho;
+  return TARIFA.integracao + (entradas - 1) * TARIFA.trilho;
+}
+
 /** Custo de uma viagem só de ônibus municipal, pagando com Bilhete Único comum. */
 export function custo(embarques, minutos, dia) {
   if (gratis(dia)) return 0;

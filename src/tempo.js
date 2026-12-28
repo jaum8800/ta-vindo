@@ -11,7 +11,7 @@ export function agoraEmSP(data = new Date()) {
   return { dia: `${p.year}-${p.month}-${p.day}`, minutos: Number(p.hour) * 60 + Number(p.minute) };
 }
 
-function somarDias(dia, n) {
+export function somarDias(dia, n) {
   const d = new Date(`${dia}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
@@ -35,7 +35,12 @@ export function ehFeriado(dia) {
 }
 
 /** 'util', 'sabado' ou 'domingo'. Feriado conta como domingo. */
+const tipos = new Map(); // a mesma data é consultada milhares de vezes ao montar uma rota
 export function tipoDoDia(dia) {
+  if (!tipos.has(dia)) tipos.set(dia, calcularTipo(dia));
+  return tipos.get(dia);
+}
+function calcularTipo(dia) {
   const semana = new Date(`${dia}T12:00:00Z`).getUTCDay();
   if (semana === 0 || ehFeriado(dia)) return 'domingo';
   return semana === 6 ? 'sabado' : 'util';

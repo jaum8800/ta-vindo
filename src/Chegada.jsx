@@ -7,7 +7,7 @@ import { letraSobre } from './regiao.js';
 import { IconeCadeira, IconeEstrela } from './Icones.jsx';
 
 /** Placa da linha. `ordem` numera os ônibus quando a viagem tem mais de um. */
-export const Placa = ({ linha, cor = linha.cor, ordem }) => <b className="placa" style={{ '--cor': cor, '--letra': letraSobre(cor) }}>{ordem && <i>{ordem}º</i>}{linha.numero}</b>;
+export const Placa = ({ linha, cor = linha.cor, ordem }) => <b className="placa" style={{ '--cor': cor, '--letra': letraSobre(cor) }}>{ordem && <i>{ordem}º</i>}{linha.letreiro ?? linha.numero}</b>;
 
 export function useTrajeto(linha, preciso = true) {
   const b = useBase();

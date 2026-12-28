@@ -3,7 +3,7 @@ import { agoraEmSP, distancia, minutosAPe, programados } from './tempo.js';
 
 const guardado = new WeakMap();
 /** Para cada linha e sentido, os pontos em ordem, com o ponto final incluído. */
-function pontosDe(b) {
+export function pontosDe(b) {
   if (!guardado.has(b)) {
     const m = new Map();
     b.p.passam.forEach((lista, i) => {
@@ -20,8 +20,8 @@ function pontosDe(b) {
 }
 
 const sentido = (b, n) => b.linhas[n >> 1].sentidos[n & 1];
-const andando = (s, metros) => (s[3] ? (metros / s[3]) * s[2] : 0);
-const somar = (agora, min) => {
+export const andando = (s, metros) => (s[3] ? (metros / s[3]) * s[2] : 0);
+export const somar = (agora, min) => {
   const total = agora.minutos + Math.round(min);
   if (total < 1440) return { dia: agora.dia, minutos: total };
   const d = new Date(`${agora.dia}T12:00:00Z`);
