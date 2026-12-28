@@ -7,7 +7,7 @@ import { emViagem, instante, noTrajeto, ondeEsta } from './tempo.js';
  * Põe os ônibus da linha no mapa. Com tempo real, usa o GPS deles;
  * sem tempo real, mostra onde deveriam estar pela tabela.
  */
-export default function Frota({ linha, sentido, ate, ao_vivo, quantos = 12, acompanhar }) {
+export default function Frota({ linha, sentido, ate, ao_vivo, quantos = 12, acompanhar, cor = linha.cor }) {
   const visto = useRef(Infinity);
   const t = useTrajeto(linha)?.[sentido];
   useEffect(() => {
@@ -22,11 +22,11 @@ export default function Frota({ linha, sentido, ate, ao_vivo, quantos = 12, acom
       // Mostra o ônibus e o ponto juntos, e aproxima conforme ele chega
       const falta = acompanhar && carros[0] ? ate - carros[0].m : Infinity;
       if (falta < visto.current / 2 && falta < 9000 && visto.current > 250) { visto.current = Math.max(falta, 1); enquadrar([noTrajeto(t.desenho, ate).lugar, carros[0].lugar, noTrajeto(t.desenho, (ate + carros[0].m) / 2).lugar]); }
-      mostrar({ onibus: carros.slice(0, quantos).map(o => ({ ...o, cor: linha.cor, nome: o.previsto ? `${linha.numero}\nprevisto` : linha.numero })) });
+      mostrar({ onibus: carros.slice(0, quantos).map(o => ({ ...o, cor, nome: o.previsto ? `${linha.numero}\nprevisto` : linha.numero })) });
     };
     desenhar();
     const x = setInterval(desenhar, ao_vivo ? 5000 : 700);
     return () => { clearInterval(x); mostrar({ onibus: [] }); };
-  }, [t, linha, sentido, ate, ao_vivo, quantos]);
+  }, [t, linha, sentido, ate, ao_vivo, quantos, cor]);
   return null;
 }

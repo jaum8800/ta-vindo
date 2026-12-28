@@ -81,7 +81,8 @@ export function rotas(b, origem, destino, agora = agoraEmSP(), cautela = false, 
     if (fim && fim.m > s.m + 200) {
       const t = trecho(n, s, fim, espera);
       const final = minutosAPe(fim.a);
-      guardar({ trechos: [t], aPe: andar + final, total: andar + espera + t.minutos + final });
+      Object.assign(t, { anda: andar, ate: s.a });
+      guardar({ trechos: [t], final, aPe: andar + final, total: andar + espera + t.minutos + final });
       continue; // quem já vai direto não precisa de baldeação
     }
     for (const [m, i] of pontos.get(n)) {
@@ -101,7 +102,9 @@ export function rotas(b, origem, destino, agora = agoraEmSP(), cautela = false, 
           if (cautela && movimento(b, j, somar(agora, vai)) < 8) continue;
           const t1 = trecho(n, s, { m, i }, espera), t2 = trecho(n2, { m: m2, i: j }, f2, e2 + 2);
           const final = minutosAPe(f2.a);
-          guardar({ trechos: [t1, t2], aPe: andar + anda + final, total: Math.round(vai + anda + 2 + e2 + t2.minutos + final) });
+          Object.assign(t1, { anda: andar, ate: s.a });
+          Object.assign(t2, { anda, ate: troca > 20 ? troca : 0 });
+          guardar({ trechos: [t1, t2], final, aPe: andar + anda + final, total: Math.round(vai + anda + 2 + e2 + t2.minutos + final) });
         }
       }
     }

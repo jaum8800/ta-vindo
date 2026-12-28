@@ -76,7 +76,7 @@ export function montar({ tom, tipo, cor, pontos, ruas, tresD }) {
         filter: ['match', ['get', 'class'], ['hospital', 'railway', 'park', 'stadium', 'college', 'school', 'cemetery', 'town_hall'], ['<=', ['get', 'rank'], 12], false],
         layout: { 'text-field': NOME, 'text-font': FONTE, 'text-size': 11, 'text-max-width': 8 }, paint: { 'text-color': t.letra, 'text-opacity': 0.85, 'text-halo-color': foto ? BORDA_FOTO : t.chao, 'text-halo-width': 1.4 }
       }),
-      { id: 'linha-fundo', type: 'line', source: 'linhas', filter: ['!=', ['get', 'tipo'], 'pe'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': foto || tom === 'claro' ? '#fff' : '#0b0f14', 'line-width': por(10, 5, 15, 10, 18, 18) } },
+      { id: 'linha-fundo', type: 'line', source: 'linhas', filter: ['!=', ['get', 'tipo'], 'pe'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': foto || tom === 'claro' ? '#fff' : '#d8e1ea', 'line-width': por(10, 5, 15, 10, 18, 18) } },
       { id: 'linha', type: 'line', source: 'linhas', filter: ['!=', ['get', 'tipo'], 'pe'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'cor'], 'line-width': por(10, 3, 15, 6, 18, 12) } },
       { id: 'linha-pe', type: 'line', source: 'linhas', filter: ['==', ['get', 'tipo'], 'pe'], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'cor'], 'line-width': por(12, 3, 18, 8), 'line-dasharray': [0.1, 1.8] } },
       { id: 'pontos', type: 'circle', source: 'pontos', minzoom: 12.5, paint: { 'circle-radius': por(12.5, 1.6, 15, 5, 18, 10), 'circle-color': cor.forte, 'circle-stroke-color': '#fff', 'circle-stroke-width': por(12.5, 0.4, 15, 2, 18, 3) } },
@@ -84,7 +84,7 @@ export function montar({ tom, tipo, cor, pontos, ruas, tresD }) {
       { id: 'escolhido', type: 'circle', source: 'escolhido', paint: { 'circle-radius': 12, 'circle-color': cor.forte, 'circle-stroke-color': '#fff', 'circle-stroke-width': 4 } },
       ofm('lugar', 'symbol', 'place', { filter: ['match', ['get', 'class'], ['city', 'town', 'suburb', 'quarter', 'neighbourhood', 'village'], true, false], maxzoom: 15.5, layout: { 'text-field': NOME, 'text-font': FORTE, 'text-size': ['match', ['get', 'class'], 'city', 15, 'town', 14, 12], 'text-max-width': 8 }, paint: { 'text-color': t.letra, 'text-halo-color': foto ? BORDA_FOTO : t.chao, 'text-halo-width': 1.8 } }),
       { id: 'onibus', type: 'symbol', source: 'onibus', layout: { 'icon-image': ['get', 'img'], 'icon-size': por(11, 0.42, 15, 0.75, 18, 1.1), 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-opacity': ['get', 'forca'] } },
-      { id: 'onibus-nome', type: 'symbol', source: 'onibus', layout: { 'text-field': ['get', 'nome'], 'text-font': FORTE, 'text-size': 12, 'text-offset': [0, 2.3], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': '#fff', 'text-halo-color': ['get', 'cor'], 'text-halo-width': 4 } }
+      { id: 'onibus-nome', type: 'symbol', source: 'onibus', layout: { 'text-field': ['get', 'nome'], 'text-font': FORTE, 'text-size': 12, 'text-offset': [0, 2.3], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': ['get', 'letra'], 'text-halo-color': ['get', 'cor'], 'text-halo-width': 4 } }
     ]
   };
 }

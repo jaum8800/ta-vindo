@@ -10,6 +10,7 @@ import { bolinha, colecao, montar, traco } from './estilo-mapa.js';
 import { useLugar } from './lugar.js';
 import { distancia, fatiar, lerDesenho, medir } from './tempo.js';
 import { useBussola } from './bussola.js';
+import { letraSobre, misturar, rgb } from './regiao.js';
 import Camadas from './Camadas.jsx';
 import { IconeLua, IconeMira, IconeSol } from './Icones.jsx';
 
@@ -17,7 +18,19 @@ setWorkerUrl(trabalhador);
 const INICIO = [-23.5505, -46.6333], CINZA = '#94a0ad', ll = ([a, o]) => [o, a];
 let vista = null;
 
-async function carregarOnibus(m) {
+let folha = null;
+/** O ônibus 3D é pintado com a cor da linha: a faixa fica na cor cheia e o teto, mais claro. */
+function pintarOnibus(k, cor) {
+  const p = folha.getImageData((k % 6) * 128, Math.floor(k / 6) * 128, 128, 128), d = p.data, c = rgb(cor), teto = rgb(misturar(cor, '#ffffff', 0.45));
+  for (let n = 0; n < d.length; n += 4) {
+    if (!d[n + 3]) continue;
+    const [r, g, b] = [d[n], d[n + 1], d[n + 2]], alvo = b - r > 90 && g < 160 ? c : r > 185 && g > 185 && b > 185 ? teto : null;
+    if (alvo) { const f = Math.min(1.08, b / (alvo === c ? 232 : 250)); for (let q = 0; q < 3; q++) d[n + q] = Math.min(255, alvo[q] * f); }
+  }
+  return p;
+}
+async function carregarOnibus() {
+  if (folha) return;
   const img = new Image();
   img.src = './icones/onibus.png';
   await img.decode();
@@ -25,7 +38,7 @@ async function carregarOnibus(m) {
   c.width = 768; c.height = 512;
   const x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(img, 0, 0);
-  for (let k = 0; k < 24; k++) if (!m.hasImage(`bus${k}`)) m.addImage(`bus${k}`, x.getImageData((k % 6) * 128, Math.floor(k / 6) * 128, 128, 128), { pixelRatio: 2 });
+  folha = x;
 }
 
 /** A rua com nome mais perto do toque, medida em pixels na tela. */
@@ -53,7 +66,7 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
   const b = useBase();
   const caixa = useRef(null), mapa = useRef(null), voce = useRef(null), alfinete = useRef(null);
   const toques = useRef({});
-  const reservas = useRef({});
+  const reservas = useRef({}), marcas = useRef([]);
   const seguindo = useRef(true), jaFoi = useRef(false);
   const [solto, soltar] = useState(false);
   const [falhou, falhar] = useState(false);
@@ -75,7 +88,7 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
       });
     } catch { falhar(true); return; }
     m.touchZoomRotate.enable();
-    const tudo = () => { carregarOnibus(m).then(() => pintar(['onibus']), () => {}); pintar(Object.keys(cena)); };
+    const tudo = () => { carregarOnibus().then(() => pintar(['onibus']), () => {}); pintar(Object.keys(cena)); };
     m.once('load', () => caixa.current?.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'));
     m.on('style.load', tudo);
     // Tocar numa rua ou segurar em qualquer lugar: mostra o endereço
@@ -138,16 +151,37 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
       dado('linhas', cena.linhas.flatMap(l => {
         const cor = l.cor ?? c.forte;
         if (l.feito === undefined) return [traco(l.forma, { cor, tipo: l.tipo })];
-        // O que falta fica cinza; o que já andou fica colorido
+        // O que falta fica meio cinza, puxando para a cor da linha; o que já andou fica na cor cheia
         const total = medir(l.forma).at(-1), f = Math.min(total, Math.max(0, l.feito));
-        return [...(f < total - 1 ? [traco(fatiar(l.forma, f, total), { cor: CINZA, tipo: l.tipo })] : []), ...(f > 1 ? [traco(fatiar(l.forma, 0, f), { cor, tipo: l.tipo })] : [])];
+        return [...(f < total - 1 ? [traco(fatiar(l.forma, f, total), { cor: misturar(CINZA, cor, 0.3), tipo: l.tipo })] : []), ...(f > 1 ? [traco(fatiar(l.forma, 0, f), { cor, tipo: l.tipo })] : [])];
       }));
     }
     if (tem('paradas')) dado('paradas', cena.paradas.map(p => bolinha(p.lugar, { cor: p.cor ?? c.forte })));
     if (tem('ponto')) dado('escolhido', cena.ponto === null ? [] : [bolinha([b.p.lat[cena.ponto] / 1e5, b.p.lon[cena.ponto] / 1e5])]);
     if (tem('onibus')) {
       const giro = m.getBearing();
-      dado('onibus', cena.onibus.map(o => bolinha(o.lugar, { img: `bus${Math.round((((o.rumo - giro) % 360) + 360) / 15) % 24}`, nome: o.nome, cor: o.cor, forca: o.previsto ? 0.85 : 1 })));
+      const desenho = o => {
+        const k = Math.round((((o.rumo - giro) % 360) + 360) / 15) % 24, cor = o.cor ?? c.forte, id = `bus${k}${cor}`;
+        if (folha && !m.hasImage(id)) m.addImage(id, pintarOnibus(k, cor), { pixelRatio: 2 });
+        return id;
+      };
+      if (folha) dado('onibus', cena.onibus.map(o => bolinha(o.lugar, { img: desenho(o), nome: o.nome, cor: o.cor ?? c.forte, letra: letraSobre(o.cor ?? c.forte), forca: o.previsto ? 0.85 : 1 })));
+    }
+    if (tem('marcas')) {
+      marcas.current.forEach(x => x.remove());
+      marcas.current = cena.marcas.map(x => {
+        const e = document.createElement('div');
+        e.className = `marca${x.troca ? " outra" : ""}`;
+        const ficha = document.createElement('span');
+        for (const parte of x.partes) {
+          const f = document.createElement(parte.cor ? 'b' : 'em');
+          f.textContent = parte.texto;
+          if (parte.cor) { f.style.background = parte.cor; f.style.color = letraSobre(parte.cor); }
+          ficha.append(f);
+        }
+        e.append(ficha);
+        return new Marker({ element: e, anchor: x.abaixo ? 'top' : 'bottom', offset: [0, x.abaixo ? 9 : -9] }).setLngLat(ll(x.lugar)).addTo(m);
+      });
     }
     if (tem('destino')) {
       alfinete.current?.remove();
@@ -162,7 +196,7 @@ export default function Mapa({ tocarPonto, tocarVazio, tocarRua }) {
       seguindo.current = false;
       const { pontos, zoom } = cena.enquadrar;
       cena.enquadrar = null;
-      const padding = { top: cena.base === 230 ? 250 : 110, bottom: cena.base + 40, left: 40, right: 40 };
+      const padding = { top: cena.base === 230 ? 250 : 110, bottom: cena.base + 40, left: cena.marcas.length ? 84 : 40, right: cena.marcas.length ? 84 : 40 };
       if (pontos.length === 1) m.easeTo({ center: ll(pontos[0]), zoom: zoom ?? Math.max(16, m.getZoom()), pitch: 0, offset: meio(), duration: 600 });
       else {
         const l = pontos.reduce((x, p) => x.extend(ll(p)), new LngLatBounds(ll(pontos[0]), ll(pontos[0])));
