@@ -1,7 +1,7 @@
 // Guarda o aplicativo e os dados das linhas para abrir rápido e sem internet.
 // A previsão ao vivo e o mapa sempre vêm da internet.
 const VERSAO = `ta-vindo-${new URL(location).searchParams.get('v')}`;
-const BASE = ['./', './index.html', './manifest.webmanifest', './arquivos/index.js', './arquivos/index.css', './dados/linhas.json', './dados/paradas.json', './dados/ruas.json', './dados/estacoes.json', './arquivos/archivo.woff2', './arquivos/maplibre-gl-worker.mjs', './icones/onibus.png', './icones/icone-192.png', './icones/icone-512.png', './icones/selo.png', './icones/icone.svg'];
+const BASE = ['./', './index.html', './manifest.webmanifest', './arquivos/index.js', './arquivos/index.css', './dados/linhas.json', './dados/paradas.json', './dados/trilhos.json', './dados/ruas.json', './dados/estacoes.json', './arquivos/archivo.woff2', './arquivos/maplibre-gl-worker.mjs', './icones/onibus.png', './icones/icone-192.png', './icones/icone-512.png', './icones/selo.png', './icones/icone.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSAO).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
