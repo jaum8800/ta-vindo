@@ -1,5 +1,29 @@
 # Histórico de versões
 
+## 1.2.0 (27/12/2026)
+
+### Novo
+- Pesquisa de qualquer endereço por nome, rua com número ou CEP, com sugestões, nomes parecidos e pesquisas recentes
+- Caminho a pé, de carro, de moto ou de ônibus, com o tempo de cada um
+- Botão Iniciar: mapa inclinado, seta na sua direção, próxima curva, tempo que falta e velocidade
+- Cartão do ônibus durante a viagem, com pontos que faltam, minutos e hora de chegada
+- Aviso na barra do celular com a linha, os pontos e o tempo que falta
+- Ônibus em 3D andando no mapa. Sem tempo real, aparece na posição prevista pela tabela
+- Relevo no mapa leve
+- Aviso quando a localização está desligada ou bloqueada
+- Seis cores em tom pastel para escolher
+- Botão de opinião nos Ajustes, por e-mail ou pelo GitHub
+
+### Mudou
+- O aplicativo agora é azul
+- As telas abrem por cima do mapa e podem ser arrastadas até o topo
+- Sua posição tem cor diferente da cor dos pontos
+- Ajustes reorganizados e menos texto na tela
+- O mapa passou de Leaflet para MapLibre
+
+### Corrigido
+- O alarme de descida continua contando pelo tempo quando o GPS para
+
 ## 1.1.0 (24/12/2026)
 
 ### Novo
