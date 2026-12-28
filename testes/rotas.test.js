@@ -69,3 +69,32 @@ test('cada ônibus da viagem tem uma cor, mesmo sendo da mesma região', async (
   assert.equal(letraSobre('#FFD100'), '#14213a');
   assert.equal(letraSobre('#002F6C'), '#ffffff');
 });
+
+const { planejar, relogioDe } = await import('../src/transporte.js');
+const { custoDaRota } = await import('../src/tarifa.js');
+const { programados } = await import('../src/tempo.js');
+const perus = [-23.4085, -46.7485], se = [-23.5503, -46.6331], tudo = { onibus: true, trem: true, metro: true };
+const manha = { dia: '2026-12-29', minutos: 10 * 60 };
+
+test('de Perus até a Sé, vai de trem e metrô', () => {
+  const [r] = planejar(b, perus, se, manha, { usar: tudo });
+  assert.deepEqual(r.trechos.map(t => t.linha.numero), ['L7', 'L3']);
+  assert.equal(r.total, r.final + r.trechos.reduce((s, t) => s + t.anda + t.espera + t.minutos, 0));
+  assert.equal(custoDaRota(r, manha.dia), 5.4);
+});
+test('usa só o que a pessoa deixou ligado', () => {
+  for (const usar of [{ ...tudo, trem: false }, { onibus: false, trem: true, metro: true }, { onibus: true, trem: false, metro: false }]) {
+    for (const r of planejar(b, [-23.4497, -46.7373], se, manha, { usar })) for (const t of r.trechos) assert.ok(usar[t.linha.modo], t.linha.numero);
+  }
+});
+test('não oferece trem de madrugada', () => {
+  assert.equal(planejar(b, perus, se, { dia: '2026-12-29', minutos: 120 }, { usar: { onibus: false, trem: true, metro: true } }).length, 0);
+});
+test('a conta rápida de espera dá o mesmo que a tabela', () => {
+  const agora = { dia: '2026-12-26', minutos: 23 * 60 + 30 }, espera = relogioDe(agora);
+  for (const l of b.linhas) for (const s of l.sentidos) {
+    if (!s) continue;
+    const certo = programados(s, s[3] * 0.37, agora, 1)[0];
+    assert.equal(espera(s, s[3] * 0.37, 0), certo === undefined ? undefined : certo + 0, l.numero);
+  }
+});

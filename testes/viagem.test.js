@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { distancia, emViagem, fatiar, medir, noTrajeto, rumo } from '../src/tempo.js';
-import { lerCaminho, lerCoordenadas, lerEndereco, lerLugares } from '../src/servicos.js';
+import { lerCaminho, lerCoordenadas, lerEndereco, lerLugares, porExtenso, procurar } from '../src/servicos.js';
 
 const rua = [[-23.5, -46.7], [-23.5, -46.69], [-23.49, -46.69]];
 
@@ -50,4 +50,22 @@ test('endereço de um toque no mapa', () => {
 test('coordenadas coladas na pesquisa', () => {
   assert.deepEqual(lerCoordenadas('-23.418472,-46.748530'), [-23.418472, -46.74853]);
   assert.equal(lerCoordenadas('05209-295'), null);
+});
+
+test('sigla vira o nome que o mapa conhece', async () => {
+  assert.equal(porExtenso('Etec Jaraguá'), 'escola técnica estadual Jaraguá');
+  assert.equal(porExtenso('Av. Paulista'), 'avenida Paulista');
+  assert.equal(porExtenso('Terminal Pirituba'), null);
+  const antes = globalThis.fetch, pedidos = [];
+  let falhas = 1;
+  globalThis.fetch = async u => {
+    const q = new URL(u).searchParams.get('q'); pedidos.push(q);
+    if (falhas-- > 0) throw new Error('sem rede');
+    return { ok: true, json: async () => ({ features: q.startsWith('escola') ? [{ properties: { name: 'Escola Técnica Estadual Jaraguá', city: 'São Paulo' }, geometry: { coordinates: [-46.74, -23.45] } }] : [] }) };
+  };
+  try {
+    const r = await procurar('Etec Jaraguá');
+    assert.equal(r[0].nome, 'Escola Técnica Estadual Jaraguá');
+    assert.equal(pedidos.length, 3); // uma falhou e foi tentada de novo
+  } finally { globalThis.fetch = antes; }
 });
